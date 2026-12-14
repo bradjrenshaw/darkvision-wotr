@@ -73,6 +73,8 @@ namespace WrathAccess
                 WarningReader.Initialize(); // speak the game's "can't do that" warnings (refusal reasons)
                 WrathAccess.Exploration.CombineMenu.Initialize(); // the game's combine radial (puzzle slab spaces) as a menu
                 WrathAccess.ModUI.ModUi.Initialize(); // other mods' windows (Unity Mod Manager etc.); hooks nothing until one opens
+                WrathAccess.ModUI.Reflect.Reset();          // late-bound members of other mods: look them up afresh
+                WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.Reset(); // Buff It 2 The Limit (found by name when it is installed)
                 WrathAccess.Events.EventBusAdapter.Initialize(); // turn game damage/buff events into mod events
                 DialogVisibility.Initialize(); // track when the dialogue window is actually shown/clickable
                 // Per-area curated data (assets/descriptions) re-reads on the next tick. A hot reload of an

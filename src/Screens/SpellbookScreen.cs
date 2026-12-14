@@ -61,6 +61,19 @@ namespace WrathAccess.Screens
 
         public override void Build(GraphBuilder b)
         {
+            BuildBook(b);
+            // Buff It 2 The Limit puts a "Buff Setup" button on this screen (with or without a
+            // spellbook); it swaps the screen's contents for that mod's window (see Bi2tlScreen).
+            if (WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.Present && WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.Controller != null && Vm() != null)
+            {
+                b.BeginStop("buffsetup");
+                b.AddItem(ControlId.Structural("spellbook:buffsetup"), GraphNodes.Button(
+                    () => WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.L("buffsetup"), WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.Toggle));
+            }
+        }
+
+        private void BuildBook(GraphBuilder b)
+        {
             var vm = Vm();
             if (vm == null) return;
             var unit = Game.Instance?.SelectionCharacter?.SelectedUnit?.Value.Value;

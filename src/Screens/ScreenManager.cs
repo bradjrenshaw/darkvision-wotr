@@ -173,6 +173,7 @@ namespace WrathAccess.Screens
             Register(new CharacterInfoScreen()); // character sheet (CharacterInfo window), navigable; layer 10
             RegisterServiceWindow("Mythic Path", Loc.T("screen.mythic_path"), ServiceWindowsType.Mythic);
             Register(new SpellbookScreen()); // spellbook window (known spells + add to action bar), navigable; layer 10
+            Register(new Bi2tlScreen()); // Buff It 2 The Limit's buff setup, which that mod opens inside the spellbook; layer 11
             Register(new JournalScreen()); // journal window (grouped quests + objectives), navigable; layer 10
             Register(new EncyclopediaScreen()); // encyclopedia window (chapters + page text + child links), navigable; layer 10
             Register(new LocalMapScreen()); // accessible map (own cursor + marker review); layer 10

@@ -89,6 +89,7 @@ namespace WrathAccess.Screens
             BuildActionBar(b);
             BuildTurnPanel(b);
             BuildMenuBar(b);
+            BuildBuffButtons(b);
             BuildWindows(b);
         }
 
@@ -336,6 +337,39 @@ namespace WrathAccess.Screens
         }
 
         // ----- the Windows list (stop 4) -----
+
+        // Buff It 2 The Limit's HUD strip (when that mod is installed): cast a buff group, or open its
+        // setup window. A cast answers with one line in the combat log when it is done; the mod
+        // does nothing at all in combat unless its own setting allows it, so say so.
+        private void BuildBuffButtons(GraphBuilder b)
+        {
+            if (!WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.Present || WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.Controller == null) return;
+            b.BeginStop("buffs").PushContext(Loc.T("hud.buffs"), "list");
+            void Cast(string group, string label)
+            {
+                var vt = GraphNodes.Button(
+                    () => WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.L(label),
+                    () =>
+                    {
+                        if (WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.BlockedByCombat) Tts.Speak(Loc.T("bi2tl.blocked_combat"));
+                        else WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.Execute(group);
+                    });
+                // The mod's tooltip on this button: the buffs this group will cast.
+                vt.OnTooltip = () =>
+                {
+                    var template = WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.GroupTooltip(group);
+                    if (template != null) TooltipScreen.Open(template);
+                };
+                b.AddItem(ControlId.Structural("buffs:" + group), vt);
+            }
+            Cast("Long", "group.normal.tooltip.header");
+            Cast("Important", "group.important.tooltip.header");
+            Cast("Quick", "group.short.tooltip.header");
+            b.AddItem(ControlId.Structural("buffs:open"), GraphNodes.Button(
+                () => WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.L("openbuffs.tooltip.header"),
+                WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.OpenMenu));
+            b.PopContext();
+        }
 
         // Service-window buttons (the game's bottom bar): activating one calls the game's own open path
         // (HandleOpenWindowOfType, which creates the menu + toggles the window), labeled with the game's
