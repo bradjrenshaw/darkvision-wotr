@@ -506,6 +506,43 @@ namespace WrathAccess.Screens
         private static string SourceName(object provider)
             => Loc.T("bi2tl.source." + Reflect.Get(provider, "SourceType"));
 
+        // The plan the mod last worked out for a buff: (target id, caster) pairs.
+        private static IList Plan(object buff) => Reflect.Get(buff, "ActualCastQueue") as IList;
+
+        /// <summary>How many casts of this buff the plan gives to one caster-and-source.</summary>
+        private static int Planned(object buff, object provider)
+        {
+            var plan = Plan(buff);
+            int n = 0;
+            for (int i = 0; plan != null && i < plan.Count; i++)
+                if (ReferenceEquals(Reflect.Get(plan[i], "Item2"), provider)) n++;
+            return n;
+        }
+
+        /// <summary>Who the plan has casting this buff on a character. A mass buff has one cast that
+        /// covers everyone who wants it, so its single caster answers for all of them.</summary>
+        private static object PlannedCaster(object buff, string unitId)
+        {
+            var plan = Plan(buff);
+            if (plan == null || plan.Count == 0) return null;
+            for (int i = 0; i < plan.Count; i++)
+                if (Reflect.Str(plan[i], "Item1") == unitId) return Reflect.Get(plan[i], "Item2");
+            return Reflect.Bool(buff, "IsMass") ? Reflect.Get(plan[0], "Item2") : null;
+        }
+
+        /// <summary>Is this caster's kind of source switched off for the buff ("Use Scrolls" unticked)?</summary>
+        private static bool SourceOff(object buff, object provider)
+        {
+            switch (Reflect.Get(provider, "SourceType")?.ToString())
+            {
+                case "Spell": return !Reflect.Bool(buff, "UseSpells");
+                case "Scroll": return !Reflect.Bool(buff, "UseScrolls");
+                case "Potion": return !Reflect.Bool(buff, "UsePotions");
+                case "Equipment": return !Reflect.Bool(buff, "UseEquipment");
+                default: return false;
+            }
+        }
+
         private static bool HasFact(UnitEntityData unit, object blueprint)
         {
             var fact = blueprint as BlueprintFact;
@@ -542,14 +579,21 @@ namespace WrathAccess.Screens
                     var p = Provider(key, pid);
                     if (p == null) return null;
                     if (Reflect.Bool(p, "Banned")) return Loc.T("bi2tl.banned");
-                    int n = Reflect.Int(p, "AvailableCredits");
-                    if (n >= 100) return Bi2tl.L("available.atwill");
-                    // The mod counts what ONE run can use, not spell slots: a spell that centres on
-                    // its caster (Mirror Image, Bless) is cast once per run however many are prepared,
-                    // so its number is 1. Say that, or it reads as "only one slot left".
-                    if (n > 0 && Reflect.Int(p, "clamp", int.MaxValue) == 1)
-                        return Loc.T(Reflect.Bool(Buff(key), "IsMass") ? "bi2tl.once" : "bi2tl.once_self");
-                    return n == 1 ? Loc.T("bi2tl.cast_one") : Loc.T("bi2tl.casts", new { count = n });
+                    var live = Buff(key);
+                    if (SourceOff(live, p)) return Loc.T("bi2tl.source_off");
+                    // The mod's number is what is LEFT after its current plan has taken its casts
+                    // (a caster whose every cast is planned shows 0), so say what the plan uses too.
+                    int planned = Planned(live, p);
+                    int left = Reflect.Int(p, "AvailableCredits");
+                    bool mass = Reflect.Bool(live, "IsMass");
+                    // And it counts what ONE run can use, not spell slots: a spell that centres on
+                    // its caster (Mirror Image, Bless) is cast once per run however many are prepared.
+                    if (Reflect.Int(p, "clamp", int.MaxValue) == 1)
+                        return planned > 0 ? Loc.T(mass ? "bi2tl.plan_once" : "bi2tl.plan_once_self")
+                            : Loc.T(mass ? "bi2tl.once" : "bi2tl.once_self");
+                    string remaining = left >= 100 ? Bi2tl.L("available.atwill")
+                        : left == 1 ? Loc.T("bi2tl.cast_one") : Loc.T("bi2tl.casts", new { count = left });
+                    return planned > 0 ? Loc.T("bi2tl.plan", new { count = planned, left = remaining }) : remaining;
                 };
                 var gid = ControlId.Structural(idBase);
                 b.BeginGroup(gid, new NodeVtable
@@ -734,7 +778,7 @@ namespace WrathAccess.Screens
                     if (buff == null) return null;
                     string s = !Bi2tl.CanTarget(buff, unit) ? Loc.T("bi2tl.target.cannot")
                         : !Bi2tl.Wants(buff, unit) ? Loc.T("bi2tl.target.not_wanted")
-                        : Bi2tl.Given(buff, unit) ? Loc.T("bi2tl.target.covered")
+                        : Bi2tl.Given(buff, unit) ? Covered(buff, unit)
                         : Loc.T("bi2tl.target.uncovered");
                     return reserve ? s + ", " + Loc.T("bi2tl.reserve") : s;
                 };
@@ -767,6 +811,19 @@ namespace WrathAccess.Screens
             Describe(reserveButton, Bi2tl.L("reserve.toggle.tooltip"));
             b.AddItem(ControlId.Structural("bi2tl:target:reserve"), reserveButton);
             b.PopContext();
+        }
+
+        // "wanted, Nenio casts it" — the mod only colours the portrait green, but which caster its
+        // plan picked is the thing a player checks the casters for.
+        private static string Covered(object buff, UnitEntityData unit)
+        {
+            var caster = PlannedCaster(buff, unit.UniqueId);
+            var who = Reflect.Get(caster, "who") as UnitEntityData;
+            if (who == null) return Loc.T("bi2tl.target.covered");
+            string type = Reflect.Get(caster, "SourceType")?.ToString();
+            return type == "Spell" || type == "Song" || type == "Activatable"
+                ? Loc.T("bi2tl.target.covered_by", new { caster = who.CharacterName })
+                : Loc.T("bi2tl.target.covered_from", new { caster = who.CharacterName, source = SourceName(caster) });
         }
 
         private void BuildGroups(GraphBuilder b, string key, string name)
