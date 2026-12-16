@@ -24,6 +24,9 @@ namespace WrathAccess.Events
         public int? Rolled;
         public int Against;
 
+        /// <summary>The spell or ability behind it, as the game describes it.</summary>
+        internal System.Func<Owlcat.Runtime.UI.Tooltips.TooltipBaseTemplate> SourceTooltip;
+
         /// <summary>It turned out not to have happened (see <see cref="EffectKind.Gained"/>).</summary>
         public bool Cancelled;
 

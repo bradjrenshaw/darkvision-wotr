@@ -571,7 +571,15 @@ Each phase ends with the system usable.
   turn order"). After that fight the user asked for names in turn-based mode: the detailed level now
   names everyone under what happened to them ("Zova, Ulbrig gain Stinking Cloud; Seelah saved; Zova,
   Ulbrig failed to save") in place of the counts, and is the turn-based default except for attacks.
-- Phase 6, per-event settings layer, presets, and the history screen.
+- Phase 6, per-event settings layer (done in Phase 1), presets (to do), and the history screen.
+  History screen built 2026-12-15 (`src/Screens/EventHistoryScreen.cs`, Ctrl+H or the HUD's windows
+  list). Newest first; filters for spoken, not spoken and each category present. An entry opens up to
+  its steps (creature by creature when there are several), and those to the game's own breakdown of
+  the roll: the hover text of its combat log, asked for from the rule itself a frame or two after the
+  event and parsed into levels (`src/Events/Grouping/Outline.cs`, tested); each sum opens up to the
+  modifiers behind it, which the game lists in blocks further down. Space describes the spell,
+  condition or item. Unspoken events say why. Entries are text only (`src/Events/EventHistory.cs`, at
+  most 1000) and let go of the game's objects when an area unloads.
 - Phase 7, sounds per event and outcome.
 - Phase 8, watchers, starting with the pit.
 

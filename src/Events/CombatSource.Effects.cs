@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Kingmaker.Blueprints.Facts;            // BlueprintUnitFact
 using Kingmaker.Blueprints.Root;             // LocalizedTexts
 using Kingmaker.Blueprints.Root.Strings;     // UIStrings
+using Kingmaker.Blueprints.Root.Strings.GameLog; // GameLogStrings (the breakdown of a roll)
 using Kingmaker.EntitySystem;                // EntityFact
 using Kingmaker.EntitySystem.Entities;       // UnitEntityData
 using Kingmaker.EntitySystem.Stats;          // StatType
@@ -11,11 +12,14 @@ using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Abilities;  // RuleCastSpell
 using Kingmaker.RuleSystem.Rules.Damage;     // RuleHealDamage
+using Kingmaker.UI.Models.Log.CombatLog_ThreadSystem; // CombatLogMessage
+using Kingmaker.UI.MVVM._VM.Tooltip.Templates; // TooltipTemplateAbility, TooltipTemplateBuff
 using Kingmaker.UnitLogic.Abilities;         // AbilityData, AbilityExecutionContext
 using Kingmaker.UnitLogic.Buffs;             // Buff
 using Kingmaker.UnitLogic.Commands;          // UnitUseAbility
 using Kingmaker.UnitLogic.Commands.Base;     // UnitCommand
 using Kingmaker.UnitLogic.Mechanics;         // MechanicsContext
+using Owlcat.Runtime.UI.Tooltips;            // TooltipBaseTemplate
 using WrathAccess.Exploration.Overlays;
 
 namespace WrathAccess.Events
@@ -28,8 +32,12 @@ namespace WrathAccess.Events
         IGlobalRulebookHandler<RuleSavingThrow>, IGlobalRulebookHandler<RuleSpellResistanceCheck>,
         IGlobalRulebookHandler<RuleDealStatDamage>, IGlobalRulebookHandler<RuleHealStatDamage>,
         IGlobalRulebookHandler<RuleDrainEnergy>, IGlobalRulebookHandler<RuleHealEnergyDrain>,
-        IGlobalRulebookHandler<RuleCanApplyBuff>, IGlobalRulebookHandler<RuleCombatManeuver>, IGlobalRulebookHandler<RuleCastSpell>
+        IGlobalRulebookHandler<RuleCanApplyBuff>, IGlobalRulebookHandler<RuleCombatManeuver>, IGlobalRulebookHandler<RuleCastSpell>, IAreaHandler
     {
+        // The history keeps its text, but lets go of the creatures and buffs of the area being left.
+        public void OnAreaBeginUnloading() => EventHistory.Detach();
+        public void OnAreaDidLoad() { }
+
         // ---- where something came from ----
 
         private struct Origin
@@ -40,6 +48,8 @@ namespace WrathAccess.Events
             public object Effect;
             public UnitEntityData Actor;
             public string Label;
+            /// <summary>The spell or ability, as the game describes it.</summary>
+            public Func<TooltipBaseTemplate> Tooltip;
         }
 
         private static Origin From(MechanicsContext context, EntityFact fact)
@@ -50,16 +60,25 @@ namespace WrathAccess.Events
             else o.Effect = (object)execution ?? fact;
             o.Actor = execution?.MaybeCaster;
             try { o.Label = Named(execution?.AbilityBlueprint?.Name); } catch { }
+            o.Tooltip = About(execution?.Ability);
             if (o.Label == null) try { o.Label = Named((fact?.Blueprint as BlueprintUnitFact)?.Name); } catch { }
             return o;
+        }
+
+        private static Func<TooltipBaseTemplate> About(AbilityData ability)
+        {
+            if (ability == null) return null;
+            return () => new TooltipTemplateAbility(ability);
         }
 
         private static string Named(string name) => string.IsNullOrEmpty(name) ? null : name;
 
         private static EffectFact Effect(Origin from, EffectKind kind, UnitEntityData target, int amount = 0, string what = null,
-            int? rolled = null, int against = 0)
+            int? rolled = null, int against = 0, Func<CombatLogMessage> breakdown = null)
         {
-            var e = new EffectFact(kind, target, from.Actor, from.Label, amount, what) { RaisedAt = Now, Rolled = rolled, Against = against };
+            var e = new EffectFact(kind, target, from.Actor, from.Label, amount, what)
+            { RaisedAt = Now, Rolled = rolled, Against = against, SourceTooltip = from.Tooltip };
+            if (breakdown != null) e.Explain(breakdown);
             var attack = from.Cast == null ? AttackOn(target) : null;
             Actions.Damage(e, null, attack, from.Cast, from.Effect, Now);
             return e;
@@ -99,7 +118,8 @@ namespace WrathAccess.Events
             try
             {
                 if (heal?.Target == null || heal.Value <= 0 || Suppressed(heal)) return;
-                Effect(From(heal.Reason?.Context, heal.SourceFact ?? heal.Reason?.Fact), EffectKind.Healed, heal.Target, heal.Value);
+                Effect(From(heal.Reason?.Context, heal.SourceFact ?? heal.Reason?.Fact), EffectKind.Healed, heal.Target, heal.Value,
+                    breakdown: () => GameLogStrings.Instance.HealDamage.GetData(heal));
             }
             catch (Exception ex) { Main.Log?.Error("[events] healing: " + ex); }
         }
@@ -113,7 +133,8 @@ namespace WrathAccess.Events
                 var from = From(rule.Reason?.Context, rule.Reason?.Fact);
                 if (rule.Immune) Effect(from, EffectKind.Immune, rule.Target);
                 else if (rule.Result > 0)
-                    Effect(from, rule.IsDrain ? EffectKind.StatDrain : EffectKind.StatDamage, rule.Target, rule.Result, StatName(rule.Stat.Type));
+                    Effect(from, rule.IsDrain ? EffectKind.StatDrain : EffectKind.StatDamage, rule.Target, rule.Result, StatName(rule.Stat.Type),
+                        breakdown: () => (rule.IsDrain ? GameLogStrings.Instance.StatDrain : GameLogStrings.Instance.StatDamage).GetData(rule, rule.Stat.Type, rule.Result));
             }
             catch (Exception ex) { Main.Log?.Error("[events] ability damage: " + ex); }
         }
@@ -168,7 +189,8 @@ namespace WrathAccess.Events
                 var from = From(save.Reason?.Context, save.Reason?.Fact);
                 if (from.Label == null) try { from.Label = Named(save.Reason?.Name); } catch { } // a feature with no ability behind it
                 Effect(from, save.IsPassed ? EffectKind.Saved : EffectKind.FailedSave,
-                    save.Initiator, 0, StatName(RuleSavingThrow.GetStatFromSavingThrow(save.Type)), save.RollResult, save.DifficultyClass);
+                    save.Initiator, 0, StatName(RuleSavingThrow.GetStatFromSavingThrow(save.Type)), save.RollResult, save.DifficultyClass,
+                    () => (save.IsPassed ? GameLogStrings.Instance.SavingThrowSuccess : GameLogStrings.Instance.SavingThrowFail).GetData(save));
             }
             catch (Exception ex) { Main.Log?.Error("[events] saving throw: " + ex); }
         }
@@ -234,7 +256,8 @@ namespace WrathAccess.Events
                 bool rolled = rule.InitiatorRoll != null;
                 bool passed = rolled && rule.Success;
                 var e = new EffectFact(passed ? EffectKind.Maneuver : EffectKind.FailedManeuver, rule.Target, from.Actor, from.Label, 0, ManeuverName(rule.Type))
-                { RaisedAt = Now, Rolled = rolled ? rule.InitiatorCMValue : (int?)null, Against = rule.TargetCMD };
+                { RaisedAt = Now, Rolled = rolled ? rule.InitiatorCMValue : (int?)null, Against = rule.TargetCMD, SourceTooltip = from.Tooltip };
+                e.Explain(() => GameLogStrings.Instance.CombatManeuver.GetData(rule));
                 if (rule.CancellationReason == RuleCombatManeuver.RollCancellationReason.BecauseOfImmunity) e.Reason = Loc.T("event.item.immune");
                 else if (rule.CancellationReason == RuleCombatManeuver.RollCancellationReason.ConcealmentFail) e.Reason = UIStrings.Instance.CombatTexts.Concealment;
                 Actions.Damage(e, null, from.Cast == null ? AttackOn(rule.Target) : null, from.Cast, from.Effect, Now);
@@ -263,13 +286,20 @@ namespace WrathAccess.Events
         internal static EffectFact ConditionInAction(Buff buff, UnitEntityData unit)
         {
             var from = From(buff.Context, null);
-            return from.Cast == null && AttackOn(unit) == null ? null : Effect(from, EffectKind.Gained, unit, 0, buff.Name);
+            return from.Cast == null && AttackOn(unit) == null ? null : Gained(from, buff, unit);
         }
 
         /// <summary>A condition gained with no cast or attack under way: from a lasting effect (named, if it
         /// came from a spell or ability), a feature, an item.</summary>
         internal static void ConditionGained(Buff buff, UnitEntityData unit)
-            => Effect(From(buff.Context, null), EffectKind.Gained, unit, 0, buff.Name);
+            => Gained(From(buff.Context, null), buff, unit);
+
+        private static EffectFact Gained(Origin from, Buff buff, UnitEntityData unit)
+        {
+            var e = Effect(from, EffectKind.Gained, unit, 0, buff.Name);
+            e.Tooltip = () => new TooltipTemplateBuff(buff);
+            return e;
+        }
 
         // ---- casting ----
 
@@ -283,7 +313,7 @@ namespace WrathAccess.Events
         private static CastFact RaiseCast(CastFact.Stage stage, AbilityData ability, UnitEntityData caster, UnitEntityData target)
         {
             string name = ability.SourceItem != null ? Named(ability.SourceItem.Name) ?? ability.Name : ability.Name;
-            var fact = new CastFact(stage, caster, name, ability.Spellbook != null, target);
+            var fact = new CastFact(stage, caster, name, ability.Spellbook != null, target) { Tooltip = About(ability) };
             EventDispatcher.Raise(fact);
             return fact;
         }

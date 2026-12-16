@@ -63,6 +63,11 @@ namespace WrathAccess.Dev
             {
                 string verb = (body ?? "").Trim();
                 if (verb == "clear") { WrathAccess.Events.EventHistory.Clear(); return "cleared" + System.Environment.NewLine; }
+                if (verb.StartsWith("tree")) // tree:<n> = the newest n with everything under them
+                {
+                    int deep;
+                    return WrathAccess.Events.EventHistory.Dump(int.TryParse(verb.Substring(4).TrimStart(':'), out deep) ? deep : 5, true);
+                }
                 if (verb == "state")
                 {
                     var sys = WrathAccess.Exploration.Overlays.EventsSystem.Current;

@@ -77,7 +77,7 @@ namespace WrathAccess.Events
             if (!Main.Enabled) return;
             var system = EventsSystem.Current;
             var tree = system?.Tree;
-            string off = system == null ? "no settings" : !system.On ? "events off" : null;
+            string off = system == null ? "no_settings" : !system.On ? "events_off" : null;
 
             // Lives the damage lines have spoken for; the rest are spoken on their own.
             var told = new HashSet<ModEvent>();
@@ -111,7 +111,7 @@ namespace WrathAccess.Events
                         if (InRange(d, own.MaxDistanceFeet)) near.Add(d);
                     }
 
-                    string why = off ?? (!anyOn ? "turned off" : near.Count == 0 ? "too far" : null);
+                    string why = off ?? (!anyOn ? "turned_off" : near.Count == 0 ? "too_far" : null);
                     var spoken = why == null ? near : all;
                     var type = Lead(spoken, attacks).Type;
                     var policy = EventSettings.Resolve(tree, type, bucket, state);
@@ -126,15 +126,18 @@ namespace WrathAccess.Events
 
                     string line = ActionRenderer.Render(group.Kind, group.AfterEach, spoken, lives, detail, bucket);
                     if (string.IsNullOrWhiteSpace(line)) continue;
-                    if (why == null && policy.Priority == EventPriority.Ambient && Busy()) why = "dropped, a lot is being spoken";
-                    if (why == null && SaidByCast(group, spoken)) why = "said by the casting line";
+                    if (why == null && policy.Priority == EventPriority.Ambient && Busy()) why = "busy";
+                    if (why == null && SaidByCast(group, spoken)) why = "cast_line";
+
+                    // The history has all of it, what was left out of the line included.
+                    var node = HistorySteps.Of(line, all, group.Lives);
                     if (why != null)
                     {
-                        EventHistory.Add(type, bucket, line, false, why, spoken.Count);
+                        EventHistory.Add(type, bucket, node, false, why, spoken.Count);
                         continue;
                     }
                     foreach (var life in lives) told.Add(life);
-                    EventHistory.Add(type, bucket, line, true, null, spoken.Count);
+                    EventHistory.Add(type, bucket, node, true, null, spoken.Count);
                     Speak(spoken[0], type, policy, line);
                 }
             }

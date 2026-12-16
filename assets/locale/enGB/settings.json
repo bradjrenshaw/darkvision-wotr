@@ -472,6 +472,7 @@
   "bind.window.journal": "Open journal",
   "bind.window.map": "Open map",
   "bind.window.log": "Open log",
+  "bind.window.history": "Open event history",
   "bind.explore.rest": "Rest",
   "bind.scan.itemNext": "Next item",
   "bind.scan.itemPrev": "Previous item",

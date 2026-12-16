@@ -13,10 +13,27 @@ namespace WrathAccess.Dev
     /// effect on the game, so grouping, settings, wording and voices can be checked without one.
     /// POST /events sim:&lt;scenario&gt;[:enemy] ; "enemy" makes the victims creatures that are not
     /// in the party (anything in the area, corpses included), otherwise they are party members.
-    /// Scenarios: trip, tripgood, tripimmune, bitetrip, overrun, dominate, failed, saveonly, swing, zero, miss, injury, injury2, injurykill, sneak, crit, aoo, raymiss, raymixed, save, resist, saves, heal, heals, bless, blesses, blind, blinds, drain, immune, cloud, castline, castbuff, castfoe, full, fullkill, cast, cast1, checks, check, order, tick, simple, death, recovered.
+    /// Scenarios: rolls, trip, tripgood, tripimmune, bitetrip, overrun, dominate, failed, saveonly, swing, zero, miss, injury, injury2, injurykill, sneak, crit, aoo, raymiss, raymixed, save, resist, saves, heal, heals, bless, blesses, blind, blinds, drain, immune, cloud, castline, castbuff, castfoe, full, fullkill, cast, cast1, checks, check, order, tick, simple, death, recovered.
     /// </summary>
     internal static class EventSim
     {
+        // The newest line of the game's combat log whose hover text holds this.
+        private static void Borrow(ModEvent e, string holds)
+        {
+            var vm = Game.Instance?.RootUiContext?.InGameVM?.StaticPartVM?.CombatLogVM;
+            var channels = HarmonyLib.AccessTools.Field(typeof(Kingmaker.UI.MVVM._VM.CombatLog.CombatLogVM), "m_Channels")?.GetValue(vm)
+                as List<Kingmaker.UI.Models.Log.CombatLog_ThreadSystem.CombatLogChannel>;
+            if (channels == null) return;
+            foreach (var c in channels)
+                for (int i = c.Messages.Count - 1; i >= 0; i--)
+                {
+                    var m = c.Messages[i];
+                    if (!(m.Tooltip is Kingmaker.UI.MVVM._VM.Tooltip.Templates.TooltipTemplateSimple t) || t.Description == null || !t.Description.Contains(holds)) continue;
+                    e.Explain(() => m, nested: holds.StartsWith("Damage"));
+                    return;
+                }
+        }
+
         public static string Run(string spec)
         {
             var parts = spec.Split(':');
@@ -123,6 +140,22 @@ namespace WrathAccess.Dev
                         SimEffects(g, cast, scenario == "saves" ? "failed" : scenario == "blinds" ? "saveonly" : scenario, a, v[2], now);
                     });
                     break;
+                case "rolls":     // three arrows, with real breakdowns borrowed from the game's log
+                {
+                    var command = new object();
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var swing = new object();
+                        g.SwingStarted(swing, command, v[0], mode, now);
+                        var d = new DamageFact(i == 1 ? "attack_miss" : "attack", v[0], a, i == 1 ? 0 : 8 + i, null) { Weapon = "Longbow", RaisedAt = now, Rolled = 22 - i, Against = 21, Missed = i == 1 };
+                        Borrow(d, "Armor Class: ");
+                        if (i != 1) Borrow(d, "Damage result: ");
+                        g.Damage(d, new object(), swing, null, null, now);
+                        g.SwingResolved(swing, now);
+                    }
+                    g.CommandEnded(command);
+                    break;
+                }
                 case "trip":      // tried as an action of its own
                 case "tripgood":
                     g.Damage(new EffectFact(scenario == "trip" ? EffectKind.FailedManeuver : EffectKind.Maneuver, v[0], a, null, 0, "Trip")

@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using Kingmaker.EntitySystem.Entities; // UnitEntityData
+using Kingmaker.UI.Models.Log.CombatLog_ThreadSystem; // CombatLogMessage
+using Owlcat.Runtime.UI.Tooltips; // TooltipBaseTemplate
 using UnityEngine;
 using WrathAccess.Exploration; // Geo
 
@@ -56,6 +59,15 @@ namespace WrathAccess.Events
 
         /// <summary>When it was raised (real time, so a pause does not hold anything back).</summary>
         internal float RaisedAt;
+
+        /// <summary>The game's log line(s) for the rolls behind this, asked for the breakdown they show on
+        /// hover when the history writes it down (<see cref="EventHistory"/>).</summary>
+        internal List<Breakdown> Breakdowns;
+        internal void Explain(Func<CombatLogMessage> line, bool nested = false)
+            => (Breakdowns ?? (Breakdowns = new List<Breakdown>())).Add(new Breakdown { Line = line, Nested = nested });
+
+        /// <summary>What it is about, as the game describes it (a spell, a condition, an item).</summary>
+        internal Func<TooltipBaseTemplate> Tooltip;
 
         /// <summary>Set once a line led by this fact has been spoken.</summary>
         internal bool Spoken;

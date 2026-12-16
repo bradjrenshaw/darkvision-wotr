@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Kingmaker.Armies.TacticalCombat;      // TacticalCombatHelper
 using Kingmaker.Blueprints.Root.Strings;     // UIStrings (why an attack missed)
+using Kingmaker.Blueprints.Root.Strings.GameLog; // GameLogStrings (the breakdown of a roll)
 using Kingmaker.ElementsSystem;              // ContextData
 using Kingmaker.EntitySystem.Entities;       // UnitEntityData
 using Kingmaker.PubSubSystem;
@@ -109,14 +110,19 @@ namespace WrathAccess.Events
                 e.Sneak = HasSneak(damage);
                 e.Critical = damage.AttackRoll != null && damage.AttackRoll.IsCriticalConfirmed;
                 NoteRoll(e, damage.AttackRoll);
+                e.SourceTooltip = from.Tooltip;
+                bool rollKnown = false;
                 if (attack != null)
                 {
                     var told = _attacks.GetOrCreateValue(attack);
+                    rollKnown = told.Damaged;
                     // One roll can send two arrows (Manyshot); only the first carries the critical.
                     if (told.Damaged) e.Critical = false;
                     told.Damaged = true;
                     Describe(e, attack);
                 }
+                if (!rollKnown) ExplainRoll(e, damage.AttackRoll);
+                e.Explain(() => GameLogStrings.Instance.Damage.GetData(damage), nested: true);
                 Actions.Damage(e, damage, attack, casting ? from.Cast : null, effect, Now);
             }
             catch (Exception ex) { Main.Log?.Error("[events] damage: " + ex); }
@@ -127,6 +133,14 @@ namespace WrathAccess.Events
             if (roll == null || roll.AutoHit || roll.AutoMiss || roll.D20 == null || roll.TargetAC <= 0) return;
             e.Rolled = roll.Roll;
             e.Against = roll.TargetAC;
+        }
+
+        // The attack roll's line in the game's log, under the same conditions as there.
+        private static void ExplainRoll(ActionFact e, RuleAttackRoll roll)
+        {
+            if (roll == null || roll.IsFake || roll.AutoHit) return;
+            if (roll.Result == AttackResult.Parried) e.Explain(() => roll.ParryLogEntry ?? GameLogStrings.Instance.Attack.GetParryData(roll));
+            else e.Explain(() => roll.AttackLogEntry ?? GameLogStrings.Instance.Attack.GetData(roll));
         }
 
         private static bool HasSneak(RuleDealDamage damage)
@@ -160,6 +174,7 @@ namespace WrathAccess.Events
             var e = new DamageFact(roll.IsHit ? "attack" : "attack_miss", attack.Target, attack.Initiator, 0, null) { RaisedAt = Now };
             Describe(e, attack);
             NoteRoll(e, roll);
+            ExplainRoll(e, roll);
             if (roll.IsHit) { e.NoAmount = true; e.Critical = roll.IsCriticalConfirmed; }
             else Miss(e, roll);
             Actions.Damage(e, null, attack, null, null, Now);
@@ -198,6 +213,8 @@ namespace WrathAccess.Events
                 var e = new DamageFact("spell_miss", roll.Target, from.Actor, 0, from.Label) { RaisedAt = Now };
                 Miss(e, roll);
                 NoteRoll(e, roll);
+                ExplainRoll(e, roll);
+                e.SourceTooltip = from.Tooltip;
                 Actions.Damage(e, null, null, from.Cast, null, Now);
             }
             catch (Exception ex) { Main.Log?.Error("[events] attack roll: " + ex); }

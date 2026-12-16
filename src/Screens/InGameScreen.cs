@@ -389,6 +389,8 @@ namespace WrathAccess.Screens
             }
             b.AddItem(ControlId.Structural("win:log"), GraphNodes.Button(
                 () => Loc.T("hud.log"), ModLogScreen.Open));
+            b.AddItem(ControlId.Structural("win:history"), GraphNodes.Button(
+                () => Loc.T("history.title"), EventHistoryScreen.Open));
             b.AddItem(ControlId.Structural("win:menu"), GraphNodes.Button(
                 () => Loc.T("hud.game_menu"),
                 () => Kingmaker.PubSubSystem.EventBus.RaiseEvent(

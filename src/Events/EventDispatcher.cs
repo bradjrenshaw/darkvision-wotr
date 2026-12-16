@@ -77,6 +77,7 @@ namespace WrathAccess.Events
             }
             if (_bursts.Count > 0) CloseBursts();
             TickActions();
+            EventHistory.Tick();
         }
 
         // ---- grouping ----
@@ -126,8 +127,8 @@ namespace WrathAccess.Events
             bool covered = !OverlayManager.Exploring;
 
             string reason = null;
-            if (system == null) reason = "no settings";
-            else if (!system.On) reason = "events off";
+            if (system == null) reason = "no_settings";
+            else if (!system.On) reason = "events_off";
 
             // Each fact answers for itself (a burst can mix types: the party's experience line and
             // the characters'); the action speaks with the first fact that may speak.
@@ -150,15 +151,15 @@ namespace WrathAccess.Events
                 if (why == null)
                 {
                     p = EventSettings.Resolve(tree, type, bucket, state);
-                    if (covered && type.SilencedWhenCovered) why = "covered by a screen";
-                    else if (f.Voiced && !EventSettings.ReadVoiced(tree)) why = "voiced by the game";
-                    else if (!p.Announce) why = "turned off";
-                    else if (!InRange(f, p.MaxDistanceFeet)) why = "too far";
+                    if (covered && type.SilencedWhenCovered) why = "covered";
+                    else if (f.Voiced && !EventSettings.ReadVoiced(tree)) why = "voiced";
+                    else if (!p.Announce) why = "turned_off";
+                    else if (!InRange(f, p.MaxDistanceFeet)) why = "too_far";
                 }
                 if (why != null)
                 {
                     if (firstReason == null) firstReason = why;
-                    if (facts == null) EventHistory.Add(type, bucket, text, false, why, 1);
+                    if (facts == null) EventHistory.Add(type, bucket, HistorySteps.Of(f, text), false, why, 1);
                     continue;
                 }
                 texts.Add(text);
@@ -169,7 +170,7 @@ namespace WrathAccess.Events
             string leadBucket = EventTypes.Bucket(leadType, lead.Source);
             if (speaker == null)
             {
-                if (facts != null) EventHistory.Add(leadType, leadBucket, Join(facts), false, firstReason ?? "nothing to say", count);
+                if (facts != null) EventHistory.Add(leadType, leadBucket, HistorySteps.Of(facts, Join(facts)), false, firstReason ?? "nothing", count);
                 return;
             }
 
@@ -181,12 +182,13 @@ namespace WrathAccess.Events
 
             var spokenType = speaker.Type;
             string spokenBucket = EventTypes.Bucket(spokenType, speaker.Source);
+            var node = facts != null ? HistorySteps.Of(facts, line) : HistorySteps.Of(lead, line);
             if (policy.Priority == EventPriority.Ambient && Busy())
             {
-                EventHistory.Add(spokenType, spokenBucket, line, false, "dropped, a lot is being spoken", texts.Count);
+                EventHistory.Add(spokenType, spokenBucket, node, false, "busy", texts.Count);
                 return;
             }
-            EventHistory.Add(spokenType, spokenBucket, line, true, null, texts.Count);
+            EventHistory.Add(spokenType, spokenBucket, node, true, null, texts.Count);
             Speak(speaker, spokenType, policy, line);
         }
 
@@ -245,61 +247,6 @@ namespace WrathAccess.Events
                 : WrathAccess.Exploration.Overlays.Cursor.PlayerPosition;
             float dx = p.x - from.x, dz = p.z - from.z;
             return WrathAccess.Exploration.Geo.Feet(Mathf.Sqrt(dx * dx + dz * dz)) <= maxFeet;
-        }
-    }
-
-    /// <summary>
-    /// One record of what happened, whatever any overlay chose to speak (global on purpose). Holds
-    /// every finished action the player could perceive, with whether it was spoken and, if not, why.
-    /// The history screen reads this later; for now the dev server's /events route does.
-    /// </summary>
-    internal static class EventHistory
-    {
-        internal sealed class Entry
-        {
-            public float Time;
-            public int Frame;
-            public int State;
-            public string Type, Category, Bucket, Text, Reason;
-            public bool Spoken;
-            public int Count;
-        }
-
-        private const int Cap = 400;
-        private static readonly List<Entry> _entries = new List<Entry>(Cap);
-
-        public static IReadOnlyList<Entry> Entries => _entries;
-
-        public static void Clear() => _entries.Clear();
-
-        public static void Add(EventType type, string bucket, string text, bool spoken, string reason, int count)
-        {
-            if (_entries.Count >= Cap) _entries.RemoveRange(0, Cap / 4);
-            _entries.Add(new Entry
-            {
-                Time = UnityEngine.Time.realtimeSinceStartup,
-                Frame = UnityEngine.Time.frameCount,
-                State = EventSettings.CurrentState(),
-                Type = type?.Id, Category = type?.Category, Bucket = bucket,
-                Text = text, Spoken = spoken, Reason = reason, Count = count,
-            });
-        }
-
-        /// <summary>The newest <paramref name="max"/> entries, oldest first, one per line (dev tooling).</summary>
-        public static string Dump(int max)
-        {
-            var sb = new StringBuilder();
-            int from = Math.Max(0, _entries.Count - Math.Max(1, max));
-            for (int i = from; i < _entries.Count; i++)
-            {
-                var e = _entries[i];
-                sb.Append("f=").Append(e.Frame).Append(' ').Append(EventSettings.States[e.State]).Append(' ')
-                  .Append(e.Category).Append('/').Append(e.Type).Append(' ').Append(e.Bucket)
-                  .Append(e.Count > 1 ? " x" + e.Count : "")
-                  .Append(e.Spoken ? " SPOKEN" : " silent (" + e.Reason + ")")
-                  .Append(": ").Append(e.Text).Append('\n');
-            }
-            return sb.Length == 0 ? "(no events yet)\n" : sb.ToString();
         }
     }
 }

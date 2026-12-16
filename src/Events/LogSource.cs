@@ -12,6 +12,8 @@ using Kingmaker.UI;                                       // UIAccess
 using Kingmaker.UI.Models.Log;                            // GameLogDisabled
 using Kingmaker.UI.Models.Log.CombatLog_ThreadSystem;     // LogThreadBase, CombatLogMessage
 using Kingmaker.UI.Models.Log.CombatLog_ThreadSystem.LogThreads.LifeEvents; // ItemsCollectionLogThread
+using Kingmaker.UI.Models.Log.CombatLog_ThreadSystem.LogThreads.Combat; // RollSkillCheckLogThread
+using Kingmaker.UI.MVVM._VM.Tooltip.Templates;             // TooltipTemplateSimple
 using Kingmaker.UI.Models.Log.Events;                     // GameLogEvent
 using Kingmaker.UnitLogic;                                // UnitDescriptor
 using Kingmaker.Visual.Sound;                             // UnitAsksComponent
@@ -37,14 +39,28 @@ namespace WrathAccess.Events
                 string text = newMessage?.Message;
                 if (string.IsNullOrWhiteSpace(text)) return;
                 if (WornGear.Moving) return;
+                if (__instance is RollSkillCheckLogThread) { CheckSource.Explain(newMessage); return; }
                 var type = EventTypes.ForThread(__instance.GetType().Name);
                 if (type == null) return;
                 CheckSource.Flush(); // what came of a check follows the check
                 text = TextUtil.StripRichText(text);
                 if (string.IsNullOrWhiteSpace(text)) return;
-                EventDispatcher.Raise(new TextEvent(type, text, type.MayBeVoiced && VoicedLines.Matches(text)));
+                EventDispatcher.Raise(WithTooltip(new TextEvent(type, text, type.MayBeVoiced && VoicedLines.Matches(text)), newMessage, text));
             }
             catch (Exception e) { Main.Log?.Error("[events] log line: " + e.Message); }
+        }
+
+        // What the line shows on hover: a breakdown, or what it is about (an item, a spell). Most lines
+        // only repeat themselves there.
+        private static TextEvent WithTooltip(TextEvent e, CombatLogMessage line, string text)
+        {
+            if (line.Tooltip is TooltipTemplateSimple simple)
+            {
+                string said = TextUtil.StripRichText(simple.Description);
+                if (!string.IsNullOrWhiteSpace(said) && said != text) e.Explain(() => line);
+            }
+            else if (line.Tooltip != null) e.Tooltip = () => line.Tooltip;
+            return e;
         }
     }
 

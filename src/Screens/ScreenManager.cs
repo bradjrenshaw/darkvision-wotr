@@ -26,7 +26,7 @@ namespace WrathAccess.Screens
         /// <summary>A window the player opens from play (the service windows incl. the map, and the
         /// mod log) — leaving one returns to game mode, not to the HUD.</summary>
         public static bool IsPlayerWindow(Screen s)
-            => s != null && s.Key != null && (s.Key.StartsWith("service.") || s.Key == "overlay.modlog");
+            => s != null && s.Key != null && (s.Key.StartsWith("service.") || s.Key == "overlay.modlog" || s.Key == "overlay.eventhistory");
 
         // The focused screen = the deepest active child of the top outer screen (== the top when no
         // child sub-screens are pushed).
@@ -141,6 +141,7 @@ namespace WrathAccess.Screens
             Register(new NewGameScreen()); // main-menu New Game wizard (shown instead of the sidebar)
             Register(new CharGenScreen()); // chargen / level-up (menu + in-game); layer 15, above contexts
             Register(new InGameScreen()); // exploration: unfocused (overlay owns arrows), Tab enters the HUD
+            Register(new EventHistoryScreen()); // what happened, with every roll behind it (Ctrl+H), layer 22
             Register(new ModLogScreen()); // mod log review (channel tabs + history), opened from the HUD, layer 22
             Register(new GlobalMapScreen()); // world map: browse + cursor/scanner + the location panel as a tab stop
             Register(new GlobalMapEncounterScreen()); // world-map travel popup (encounter/discovery), FlowSheet like dialogue; layer 15

@@ -8,6 +8,7 @@ using Kingmaker.EntitySystem.Stats; // StatType
 using Kingmaker.RuleSystem.Rules; // RuleSkillCheck, RulePartyStatCheck
 using Kingmaker.UI.Common; // UIUtility
 using Kingmaker.UI.Models.Log; // GameLogDisabled
+using Kingmaker.UI.Models.Log.CombatLog_ThreadSystem; // CombatLogMessage
 using Kingmaker.UI.Models.Log.CombatLog_ThreadSystem.LogThreads.Base; // BaseRollSkillCheckLogThread
 using Kingmaker.UI.Models.Log.CombatLog_ThreadSystem.LogThreads.Combat; // RollSkillCheckLogThread
 using UnityEngine;
@@ -21,13 +22,27 @@ namespace WrathAccess.Events
     [EventSettings("Skill checks", "checks", Text = true, SilencedWhenCovered = true, LogGroup = "checks", HasDetail = true)]
     internal sealed class SkillCheckEvent : ModEvent
     {
-        internal struct Roll { public UnitEntityData Unit; public string Name; public bool Success; public int Rolled; }
+        internal sealed class Roll
+        {
+            public UnitEntityData Unit;
+            public string Name;
+            public bool Success;
+            public int Rolled;
+            public List<Breakdown> Breakdowns;
+        }
 
         public readonly string Skill;
         public readonly int Against;
         public readonly List<Roll> Rolls = new List<Roll>();
 
         public SkillCheckEvent(string skill, int against) { Skill = skill; Against = against; }
+
+        /// <summary>One creature's roll: "Seelah: Lore (Religion) succeeded, 16 against 13".</summary>
+        public string Line(Roll r, bool numbers)
+        {
+            string line = Loc.T(r.Success ? "event.check.passed" : "event.check.failed", new { name = r.Name, skill = Skill });
+            return numbers ? Loc.T("event.check.roll", new { line, roll = r.Rolled, against = Against }) : line;
+        }
 
         public override Message GetMessage()
         {
@@ -36,9 +51,7 @@ namespace WrathAccess.Events
             bool numbers = detail == EventDetail.Full;
             if (Rolls.Count == 1)
             {
-                var r = Rolls[0];
-                string line = Loc.T(r.Success ? "event.check.passed" : "event.check.failed", new { name = r.Name, skill = Skill });
-                return Message.Raw(numbers ? Loc.T("event.check.roll", new { line, roll = r.Rolled, against = Against }) : line);
+                return Message.Raw(Line(Rolls[0], numbers));
             }
             var parts = new List<string>();
             foreach (bool success in new[] { true, false })
@@ -104,11 +117,21 @@ namespace WrathAccess.Events
                 group = new Group { Stat = stat, Opened = now, Event = new SkillCheckEvent(UIUtility.GetStatText(stat), against) };
                 _open.Add(group);
             }
-            group.Event.Rolls.Add(new SkillCheckEvent.Roll { Unit = unit, Name = unit.CharacterName, Success = success, Rolled = rolled });
+            _last = new SkillCheckEvent.Roll { Unit = unit, Name = unit.CharacterName, Success = success, Rolled = rolled };
+            group.Event.Rolls.Add(_last);
             group.LastAdded = now;
         }
 
-        public static void Reset() => _open.Clear();
+        // The roll whose line the game is about to add to its log: that line carries the breakdown.
+        private static SkillCheckEvent.Roll _last;
+
+        public static void Explain(CombatLogMessage line)
+        {
+            if (_last != null && line != null) _last.Breakdowns = new List<Breakdown> { new Breakdown { Line = () => line } };
+            _last = null;
+        }
+
+        public static void Reset() { _open.Clear(); _last = null; }
 
         /// <summary>Anything else the game's log says is waiting behind the checks made before it.</summary>
         public static void Flush() => Close(true);

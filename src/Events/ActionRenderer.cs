@@ -95,6 +95,54 @@ namespace WrathAccess.Events
             return Effect(facts[0], facts, rows, detail, bucket);
         }
 
+        // ---- the history ----
+
+        /// <summary>One thing an action did to one creature, for the history: "8 damage with Longbow,
+        /// critical hit, attack roll 22 against 12", "Will failed, 9 against 19", "gains Blinded".</summary>
+        public static string Step(ActionFact f, bool rolls)
+        {
+            var row = new Row { Unit = f.Target };
+            string line;
+            if (f is DamageFact d)
+            {
+                Add(row, d);
+                line = d.Missed ? Loc.T("event.attack.item.miss") : d.NoAmount ? Loc.T("history.hit")
+                     : Loc.T(d.Amount <= 0 ? "event.damage.none.and" : "event.damage.and", new { amount = d.Amount });
+                if (!string.IsNullOrEmpty(d.Weapon)) line = Loc.T("event.attack.weapon", new { line, weapon = d.Weapon });
+                line = Tags(line, row.Criticals, row.Sneaks, false);
+                if (d.Missed) line = Why(line, d, EventDetail.Detailed);
+                return rolls ? Rolls(line, row) : line;
+            }
+            var e = (EffectFact)f;
+            Add(row, e);
+            switch (e.Kind)
+            {
+                case EffectKind.Healed: line = Loc.T("event.heal.and", new { amount = e.Amount }); break;
+                case EffectKind.Saved: line = Loc.T("event.caused.saved", new { save = e.What }); break;
+                case EffectKind.FailedSave: line = Loc.T("event.caused.failed", new { save = e.What }); break;
+                case EffectKind.Maneuver: case EffectKind.FailedManeuver:
+                    return Outcome(e, Loc.T(e.Kind == EffectKind.Maneuver ? "event.caused.saved" : "event.caused.failed", new { save = e.What }),
+                        rolls ? EventDetail.Full : EventDetail.Detailed);
+                case EffectKind.Immune: line = Loc.T(e.What != null ? "event.fare.immune_to.and" : "event.fare.immune.and", new { what = e.What }); break;
+                case EffectKind.Resisted: line = Loc.T("history.resisted"); break;
+                case EffectKind.Penetrated: line = Loc.T("history.penetrated"); break;
+                case EffectKind.Evaded: line = Loc.T("event.fare.evaded.and"); break;
+                default: line = Loc.T("event.part." + row.Parts[0].Verb + ".and", new { what = row.Parts[0].What }); break;
+            }
+            return rolls && e.Rolled.HasValue ? Loc.T("event.check.roll", new { line, roll = e.Rolled.Value, against = e.Against }) : line;
+        }
+
+        /// <summary>All that became of one creature of several: "Seelah: Reflex failed, 18 damage, dead".</summary>
+        public static string Creature(List<ActionFact> facts, IReadOnlyList<ModEvent> lives)
+        {
+            var row = new Row { Unit = facts[0].Target };
+            var items = new List<string>();
+            foreach (var f in facts) items.Add(Step(f, false));
+            foreach (var l in lives)
+                if (l is LifeFact life && ReferenceEquals(life.Unit, row.Unit)) row.Outcome = life.Outcome;
+            return Fate(Loc.T("event.detail.list", new { line = row.Unit?.CharacterName, items = string.Join(", ", items.ToArray()) }), row);
+        }
+
         private static void Add(Row row, DamageFact f)
         {
             Roll(row, "event.roll.attack", f);

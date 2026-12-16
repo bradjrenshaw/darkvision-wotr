@@ -889,6 +889,9 @@ namespace WrathAccess
             // Log button; toggles like the other window keys.
             InputManager.Register("window.log", "Open log", InputCategory.Windows,
                 WrathAccess.Screens.ModLogScreen.Toggle).AddBinding(KeyCode.L, ctrl: true);
+            // Ctrl+H (History): the events as the mod tells them, opening up to their rolls.
+            InputManager.Register("window.history", "Open event history", InputCategory.Windows,
+                WrathAccess.Screens.EventHistoryScreen.Toggle).AddBinding(KeyCode.H, ctrl: true);
             // Ctrl+R (Rest) — the same one-action flow as the HUD menu's Rest button: arms the game's
             // rest-marker targeting (its gates apply), then the cursor aims and Enter places the camp.
             InputManager.Register("explore.rest", "Rest", InputCategory.Exploration, () =>
