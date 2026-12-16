@@ -180,7 +180,7 @@ namespace WrathAccess.Screens
         // how much people keep). Events on: spoken in the world with DISTINCT enemy vs ally voices;
         // neutrals share the ally voice, and sourceless (unitless) events get their own voice — they have
         // no map position, so they read NON-positionally (the dispatcher never speaks a sourceless event
-        // spatially regardless). Events off: the log alone.
+        // spatially regardless). Otherwise the same events, all in the main voice and from no place.
         private static void Apply(bool events) => ModSettings.Batch(() =>
         {
             if (events)
@@ -194,7 +194,7 @@ namespace WrathAccess.Screens
                 SetEventSource("unitless", enabled: true, config: unitless, positional: false);
             }
             else
-                foreach (var b in SourceBuckets) SetEventSource(b, enabled: false, config: "default", positional: false);
+                foreach (var b in SourceBuckets) SetEventSource(b, enabled: true, config: "default", positional: false);
             SetLogGroup("combat", true);
             SetLogGroup("magic", true);
         });
@@ -202,25 +202,32 @@ namespace WrathAccess.Screens
         // Which mode the live settings reflect (read off the enemy bucket) — for the radio "selected"
         // marker + roadmap summary; the menu's per-source controls remain the source of truth.
         private static string CurrentMode()
-            => (ModSettings.GetCategory("events.settings.enemy")?.Get<BoolSetting>("enabled")?.Get() ?? true)
+            => (ModSettings.GetCategory("defaults.events.sources.enemy")?.Get<BoolSetting>("positional")?.Get() ?? true)
                 ? "positional" : "log";
 
         // Set one source bucket's global event output (the per-source defaults the events inherit).
         private static void SetEventSource(string bucket, bool enabled, string config, bool positional)
         {
-            var b = ModSettings.GetCategory("events.settings." + bucket);
-            b?.Get<BoolSetting>("enabled")?.Set(enabled);
+            var b = ModSettings.GetCategory("defaults.events.sources." + bucket);
+            b?.Get<BoolSetting>("announce")?.Set(enabled);
             b?.Get<ChoiceSetting>("speech_config")?.Set(config);
             b?.Get<BoolSetting>("positional")?.Set(positional);
         }
 
-        // Turn a whole log message group (combat / magic) on or off — the Default overlay's log defaults.
+        // Turn a whole group of the game's own messages (the old log groups: combat / magic) on or
+        // off: the switches of those event types in the shared events tree.
         private static void SetLogGroup(string group, bool on)
         {
-            var cat = ModSettings.GetCategory("defaults.log." + group);
-            if (cat == null) return;
-            foreach (var child in cat.Children)
-                if (child is BoolSetting b) b.Set(on);
+            var events = ModSettings.GetCategory("defaults.events");
+            if (events == null) return;
+            foreach (var type in WrathAccess.Events.EventTypes.All)
+            {
+                if (!type.Text || type.LogGroup != group) continue;
+                var announce = WrathAccess.Events.EventSettings.EventNode(events, type)
+                    ?.Get<CategorySetting>("text")?.Get<NullableBoolSetting>("announce");
+                if (announce == null) continue;
+                if (on) announce.Reset(); else announce.SetExplicit(false); // on = follow the category
+            }
         }
 
         // Reuse the slot's remembered config if it still exists, else create a fresh synthesizer config and

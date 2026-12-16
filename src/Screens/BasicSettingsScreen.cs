@@ -129,7 +129,7 @@ namespace WrathAccess.Screens
             if (dirType != null)
                 b.AddItem(ControlId.Structural(k + "ann.dirtype"),
                     ModSettingNodes.ChoiceSettingDropdown(dirType));
-            var log = ModSettingsScreen.SystemDefaults("log");
+            var log = ModSettingsScreen.SystemDefaults("events");
             if (log != null)
                 b.AddItem(ControlId.Structural(k + "ann.logpreset"),
                     ModSettingsScreen.BuildLogPresetDropdown(log,
@@ -259,10 +259,12 @@ namespace WrathAccess.Screens
         private static NodeVtable BuildEventLevelDropdown()
         {
             var buckets = new List<(string Key, BoolSetting Enabled)>();
-            var settings = ModSettings.Root.Get<CategorySetting>("events")?.Get<CategorySetting>("settings");
+            // The shared events tree's buckets (who an event is about). The "text" bucket (the game's
+            // own messages) is not part of this dropdown: the Log detail preset above shapes those.
+            var settings = ModSettingsScreen.SystemDefaults("events")?.Get<CategorySetting>("sources");
             if (settings != null)
                 foreach (var c in settings.Children)
-                    if (c is CategorySetting bc && bc.Get<BoolSetting>("enabled") is BoolSetting en)
+                    if (c is CategorySetting bc && bc.Key != "text" && bc.Get<BoolSetting>("announce") is BoolSetting en)
                         buckets.Add((bc.Key, en));
 
             var labels = EventLevels.Select(p => L(p.loc, p.label)).ToList();

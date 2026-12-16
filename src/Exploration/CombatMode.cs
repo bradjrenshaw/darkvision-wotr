@@ -10,6 +10,7 @@ using Kingmaker.UnitLogic.Commands; // UnitUseAbility / UnitAttack / UnitMoveTo 
 using Kingmaker.UnitLogic.Commands.Base; // UnitCommand
 using TurnBased.Controllers; // CombatController, TurnController
 using UnityEngine; // Vector3
+using WrathAccess.Events; // EventDispatcher, the turn events
 
 namespace WrathAccess.Exploration
 {
@@ -267,21 +268,30 @@ namespace WrathAccess.Exploration
         private static UnitEntityData _lastTurn;
         private static TurnController _trackedTurn;
         private static UnitEntityData _trackedUnit;
-        private static bool _spokeSurpriseRound;
+        private static TurnController _overTurn; // already said to be over
+
+        /// <summary>The turn being followed is over: say so, once.</summary>
+        internal static void TurnOver()
+        {
+            if (_trackedTurn == null) return;
+            if (_trackedUnit != null && _trackedUnit.IsDirectlyControllable)
+                EventDispatcher.Raise(new TurnEndedEvent(Message.Localized("ui", "combat.turn_ended", new { name = _trackedUnit.CharacterName }).Resolve()));
+            _overTurn = _trackedTurn;
+            _trackedTurn = null;
+            _trackedUnit = null;
+        }
+
         public static void TickTurn()
         {
-            if (!InTurnBased) { _lastTurn = null; _trackedTurn = null; _trackedUnit = null; _spokeSurpriseRound = false; return; }
+            if (!InTurnBased) { _lastTurn = null; _trackedTurn = null; _trackedUnit = null; _overTurn = null; return; }
 
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
             // The tracked turn finished (reached Ended, or was disposed/replaced between frames).
             if (_trackedTurn != null && (turn != _trackedTurn || _trackedTurn.Status == TurnController.TurnStatus.Ended))
             {
-                if (_trackedUnit != null && _trackedUnit.IsDirectlyControllable)
-                    Tts.Speak(Message.Localized("ui", "combat.turn_ended", new { name = _trackedUnit.CharacterName }).Resolve());
-                _trackedTurn = null;
-                _trackedUnit = null;
+                TurnOver();
             }
-            if (turn != null && _trackedTurn == null && turn.Status != TurnController.TurnStatus.Ended)
+            if (turn != null && _trackedTurn == null && turn != _overTurn && turn.Status != TurnController.TurnStatus.Ended)
             {
                 _trackedTurn = turn;
                 _trackedUnit = turn.Rider; // the turn's owner (stable), not the selection-dependent SelectedUnit
@@ -292,14 +302,6 @@ namespace WrathAccess.Exploration
             _lastTurn = cur;
             if (cur != null)
             {
-                // Surprise round: the game shows it only as the initiative tracker's round header —
-                // invisible by ear — yet it changes the rules (each surpriser gets ONE action: move OR
-                // act). Announce the game's own localized label once, ahead of the round's first turn cue.
-                if (!_spokeSurpriseRound && cur.IsSurprising())
-                {
-                    _spokeSurpriseRound = true;
-                    Tts.Speak((string)UIStrings.Instance.TurnBasedTexts.SurpriseRound);
-                }
                 // Two invisible-by-ear states get surfaced with the turn cue, because both make the
                 // unit "act on its own" the moment its turn starts: an AI-controlled party member
                 // (Ctrl+D) has its whole turn played by the game brain, and a PENDING ORDER from an
@@ -307,20 +309,22 @@ namespace WrathAccess.Exploration
                 string key = cur.IsPlayersEnemy ? "combat.turn_enemy"
                     : !cur.IsDirectlyControllable ? "combat.turn_ai"
                     : "combat.turn";
-                Tts.Speak(Message.Localized("ui", key, new { name = cur.CharacterName }).Resolve());
+                var parts = new List<string> { Message.Localized("ui", key, new { name = cur.CharacterName }).Resolve() };
                 // Conditions that shape the turn (prone, stunned, ...): the sighted player sees the
                 // model lying down and the status icons; by ear they'd otherwise only meet the game's
                 // generic "no actions left" refusal.
                 var turnConds = UnitConditions.Phrase(cur);
                 if (turnConds != null)
-                    Tts.Speak(Message.Localized("ui", "combat.conditions", new { list = turnConds }).Resolve());
+                    parts.Add(Message.Localized("ui", "combat.conditions", new { list = turnConds }).Resolve());
                 if (!cur.IsPlayersEnemy && cur.IsDirectlyControllable && !cur.Commands.Empty)
                 {
                     var action = DescribeAction(cur);
-                    Tts.Speak(action != null
+                    parts.Add(action != null
                         ? Message.Localized("ui", "combat.pending_order", new { action }).Resolve()
                         : Message.Localized("ui", "combat.pending_order_generic").Resolve());
                 }
+                string line = string.Join(". ", parts.ToArray());
+                EventDispatcher.Raise(cur.IsPlayerFaction ? (ModEvent)new PartyTurnEvent(line) : new OtherTurnEvent(line));
             }
         }
 

@@ -72,6 +72,9 @@ namespace WrathAccess.Settings
 
         public bool IsOverridden => LocalValue != null;
 
+        /// <summary>Accept a saved id that is not (yet) among the choices (see ChoiceSetting.LenientLoad).</summary>
+        public bool LenientLoad { get; set; }
+
         /// <summary>The id that takes effect: the explicit override, else the inherited resolution.</summary>
         public string EffectiveId => LocalValue ?? ResolveInherited?.Invoke();
 
@@ -124,7 +127,7 @@ namespace WrathAccess.Settings
                 if (LocalValue != null) { LocalValue = null; Changed?.Invoke(null); }
                 return;
             }
-            if (id != LocalValue && Choices.Any(c => c.Id == id)) { LocalValue = id; Changed?.Invoke(id); }
+            if (id != LocalValue && (LenientLoad || Choices.Any(c => c.Id == id))) { LocalValue = id; Changed?.Invoke(id); }
         }
     }
 }

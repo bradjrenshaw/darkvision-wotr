@@ -62,6 +62,11 @@ namespace WrathAccess.Settings
 
         public Choice Current => Choices.FirstOrDefault(c => c.Id == ValueId);
 
+        /// <summary>Accept a saved id that is not (yet) among the choices. For pickers whose list is
+        /// only known after the settings file has loaded (the speech configurations): the id is kept
+        /// and <see cref="Current"/> is null until the list contains it.</summary>
+        public bool LenientLoad { get; set; }
+
         public override void ResetToDefault() => Set(Default);
 
         public void Set(string id)
@@ -79,7 +84,7 @@ namespace WrathAccess.Settings
             if (value is JToken t && t.Type == JTokenType.String)
             {
                 var id = t.Value<string>();
-                if (id != ValueId && Choices.Any(c => c.Id == id)) { ValueId = id; Changed?.Invoke(id); }
+                if (id != ValueId && (LenientLoad || Choices.Any(c => c.Id == id))) { ValueId = id; Changed?.Invoke(id); }
             }
         }
     }

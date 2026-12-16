@@ -2,10 +2,8 @@ using System;
 using System.Collections.Generic;
 using Kingmaker.ElementsSystem;           // ContextData (the scoped GameLogDisabled flag)
 using Kingmaker.EntitySystem.Entities;   // UnitEntityData
-using Kingmaker.PubSubSystem;             // EventBus, IDamageHandler, IUnitBuffHandler, IUnitHandler, IRulebookHandler
+using Kingmaker.PubSubSystem;             // EventBus, IUnitBuffHandler, IInGameHandler
 using Kingmaker.RuleSystem;               // RulebookEvent (DisableBattleLog)
-using Kingmaker.RuleSystem.Rules;         // RuleDealStatDamage
-using Kingmaker.RuleSystem.Rules.Damage;  // RuleDealDamage
 using Kingmaker.UI.Models.Log;            // GameLogDisabled
 using Kingmaker.UnitLogic.Buffs;          // Buff
 using Kingmaker.EntitySystem;             // EntityDataBase (IInGameHandler)
@@ -14,17 +12,17 @@ namespace WrathAccess.Events
 {
     /// <summary>
     /// The adapter layer: a persistent EventBus subscriber (like <see cref="WrathAccess.WarningReader"/>)
-    /// turning raw game events into <see cref="ModEvent"/>s. Damage and healing fire per instance. Buffs are
+    /// turning raw game events into <see cref="ModEvent"/>s: buffs, and scene objects shown or hidden
+    /// (everything else a fight is made of comes from <see cref="CombatSource"/>). Buffs are
     /// DE-NOISED — the game raises add/remove on every attach/detach (refreshes, re-applications,
     /// double-fires, and hidden system buffs), so we mirror its combat-log filter (skip
     /// <c>Blueprint.IsHiddenInUI</c> / empty-name buffs) and reconcile per frame against an active set:
     /// only a genuine gain (newly active) or loss (was active, not re-added this frame — i.e. not a
-    /// refresh) is announced. Unit death (<see cref="IUnitHandler"/>) and ability damage/drain
-    /// (<see cref="IRulebookHandler{T}"/> over RuleDealStatDamage) fire per instance, no de-noising.
+    /// refresh) is announced. A gain that a spell is delivering is handed to that spell's line at once, and
+    /// cancelled here if it turns out to be a refresh.
     /// </summary>
     internal sealed class EventBusAdapter
-        : IDamageHandler, IHealingHandler, IUnitBuffHandler, IUnitHandler, IGlobalRulebookHandler<RuleDealStatDamage>,
-          IInGameHandler
+        : IUnitBuffHandler, IInGameHandler
     {
         // A scene object SHOWN or HIDDEN by script (HideMapObject — a puzzle's progress runes, a
         // revealed prop): the sighted player watches it appear/vanish; by ear this is the only
@@ -122,6 +120,8 @@ namespace WrathAccess.Events
         // This frame's raw adds/removes (last Buff for a key wins), reconciled in Tick.
         private readonly Dictionary<BuffKey, Buff> _frameAdds = new Dictionary<BuffKey, Buff>();
         private readonly Dictionary<BuffKey, Buff> _frameRemoves = new Dictionary<BuffKey, Buff>();
+        // Those of the adds that a spell or an attack was delivering: already part of its line.
+        private readonly Dictionary<BuffKey, EffectFact> _frameCast = new Dictionary<BuffKey, EffectFact>();
 
         public static void Initialize()
         {
@@ -152,47 +152,21 @@ namespace WrathAccess.Events
         private static bool LogSuppressed(RulebookEvent rule = null)
             => (bool)ContextData<GameLogDisabled>.Current || (rule != null && rule.DisableBattleLog);
 
-        public void HandleDamageDealt(RuleDealDamage dealDamage)
-        {
-            if (dealDamage?.Target != null && dealDamage.Result > 0 && !LogSuppressed(dealDamage))
-                EventDispatcher.Raise(new DamageEvent(dealDamage.Target, dealDamage.Result));
-        }
-
-        // IHealingHandler — fires per heal instance, after the rule applies. Value is the actual HP restored
-        // (already clamped to missing health); gate on > 0 like the game's own combat text / overtips do, so
-        // a no-op heal (target at full, IsFake, interrupted) stays silent.
-        public void HandleHealing(RuleHealDamage healDamage)
-        {
-            if (healDamage?.Target != null && healDamage.Value > 0 && !LogSuppressed(healDamage))
-                EventDispatcher.Raise(new HealEvent(healDamage.Target, healDamage.Value));
-        }
-
-        // IUnitHandler — death fires once per unit; the other members are no-ops we just have to carry.
-        // (No rule here; the ambient flag covers scripted kills — UnitLifeController wraps them.)
-        public void HandleUnitDeath(UnitEntityData unit)
-        {
-            if (unit != null && !LogSuppressed()) EventDispatcher.Raise(new UnitDeathEvent(unit));
-        }
-        public void HandleUnitDestroyed(UnitEntityData unit) { }
-        public void HandleUnitSpawned(UnitEntityData unit) { }
-
-        // IGlobalRulebookHandler<RuleDealStatDamage> — ability score damage/drain, after the rule resolves.
-        // Must be the *Global* variant: it carries IGlobalRulebookSubscriber, which is what
-        // RulebookEventBus.Subscribe actually registers — bare IRulebookHandler<T> would never fire.
-        public void OnEventAboutToTrigger(RuleDealStatDamage evt) { }
-        public void OnEventDidTrigger(RuleDealStatDamage evt)
-        {
-            if (evt?.Target != null && !evt.Immune && evt.Result > 0 && !LogSuppressed(evt))
-                EventDispatcher.Raise(new StatDamageEvent(evt.Target, evt.Stat.Type, evt.Result, evt.IsDrain));
-        }
-
         // The suppression check must live HERE (capture time), not in Reconcile — the scoped flag is
         // only on the stack while the cutscene ability is executing; Reconcile runs a frame later.
         public void HandleBuffDidAdded(Buff buff)
         {
             if (LogSuppressed()) return;
             var key = KeyOf(buff);
-            if (key != null) _frameAdds[key.Value] = buff;
+            if (key == null) return;
+            if (!_frameAdds.ContainsKey(key.Value))
+            {
+                EffectFact inCast = null;
+                try { inCast = CombatSource.ConditionInAction(buff, key.Value.Unit); }
+                catch (Exception e) { Main.Log?.Error("[events] condition: " + e); }
+                if (inCast != null) _frameCast[key.Value] = inCast;
+            }
+            _frameAdds[key.Value] = buff;
         }
 
         public void HandleBuffDidRemoved(Buff buff)
@@ -217,16 +191,44 @@ namespace WrathAccess.Events
 
             // Gains: added this frame and not already active (HashSet.Add is false for a dup/refresh).
             foreach (var kv in _frameAdds)
-                if (_active.Add(kv.Key) && !silent)
-                    EventDispatcher.Raise(new BuffGainedEvent(kv.Value));
+            {
+                bool gained = _active.Add(kv.Key) && !silent;
+                if (_frameCast.TryGetValue(kv.Key, out var inCast)) inCast.Cancelled = !gained;
+                else if (gained) CombatSource.ConditionGained(kv.Value, kv.Key.Unit);
+            }
 
             // Losses: removed this frame, was active, and NOT re-added this frame (a re-add = refresh).
             foreach (var kv in _frameRemoves)
-                if (!_frameAdds.ContainsKey(kv.Key) && _active.Remove(kv.Key) && !silent)
-                    EventDispatcher.Raise(new BuffLostEvent(kv.Value));
+                // (The dead lose everything; that is not news.)
+                if (!_frameAdds.ContainsKey(kv.Key) && _active.Remove(kv.Key) && !silent && !Dead(kv.Key.Unit))
+                    EventDispatcher.Raise(new BuffLostEvent(kv.Value, kv.Key.Unit));
 
             _frameAdds.Clear();
+            _frameCast.Clear();
             _frameRemoves.Clear();
+        }
+
+        // A buff that another buff of the same name keeps re-applying to its own bearer: Power Attack
+        // is a switch that stays on PLUS a one-round effect it applies at every attack (Piranha Strike
+        // the same), so the effect came and went all fight. The switch is the real change.
+        private static bool Echo(Buff buff, UnitEntityData unit)
+        {
+            try
+            {
+                for (var c = buff.Context?.ParentContext; c != null; c = c.ParentContext)
+                {
+                    var parent = c.AssociatedBlueprint as Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff;
+                    if (parent != null && parent != buff.Blueprint && !parent.IsHiddenInUI && parent.Name == buff.Name
+                        && unit.Buffs.GetBuff(parent) != null) return true;
+                }
+            }
+            catch (Exception e) { Main.Log?.Warning("[events] buff source: " + e.Message); }
+            return false;
+        }
+
+        private static bool Dead(UnitEntityData unit)
+        {
+            try { return unit.Descriptor.State.IsDead; } catch { return false; }
         }
 
         // (unit, blueprint) identity, or null to ignore the buff (no owner, or hidden/empty per the
@@ -237,12 +239,14 @@ namespace WrathAccess.Events
             var bp = buff?.Blueprint;
             if (unit == null || bp == null) return null;
             if (bp.IsHiddenInUI || string.IsNullOrEmpty(buff.Name)) return null;
+            if (Echo(buff, unit)) return null;
             return new BuffKey(unit, bp);
         }
 
         private struct BuffKey : IEquatable<BuffKey>
         {
             private readonly UnitEntityData _unit;
+            public UnitEntityData Unit => _unit;
             private readonly object _bp;
             public BuffKey(UnitEntityData unit, object bp) { _unit = unit; _bp = bp; }
             public bool Equals(BuffKey o) => ReferenceEquals(_unit, o._unit) && ReferenceEquals(_bp, o._bp);

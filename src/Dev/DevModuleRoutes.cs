@@ -41,6 +41,51 @@ namespace WrathAccess.Dev
                 if (verb.StartsWith("text:")) return WrathAccess.ModUI.Imgui.ImguiDump.TypeIntoFirstField(verb.Substring(5));
                 return WrathAccess.ModUI.Imgui.ImguiDump.All(verb);
             }));
+            // The events-redesign tracer (docs/design/events-system.md, phase 0): POST on / off /
+            // verbose / quiet / mark:<text>; GET (or anything else) = status and the trace file's path.
+            s.RegisterRoute("/trace", (method, body, query) => s.OnMain(() =>
+            {
+                string verb = (body ?? "").Trim();
+                string result;
+                if (verb == "on") result = EventTracer.Start();
+                else if (verb == "off") result = EventTracer.Stop();
+                else if (verb == "verbose") { EventTracer.Verbose = true; result = "bookkeeping rules included"; }
+                else if (verb == "quiet") { EventTracer.Verbose = false; result = "bookkeeping rules left out"; }
+                else if (verb.StartsWith("mark:")) result = EventTracer.Mark(verb.Substring(5));
+                else result = EventTracer.Status();
+                return result + System.Environment.NewLine;
+            }));
+            // The events pipeline's history: what happened, whether it was spoken and why not.
+            // GET or POST <n> = the newest n entries (default 40); POST clear; POST state = which
+            // settings apply now; POST raise:<type id>:<text> = inject a game message of that type;
+            // POST sim:<scenario>[:enemy] = a made-up attack, spell or death (see EventSim).
+            s.RegisterRoute("/events", (method, body, query) => s.OnMain(() =>
+            {
+                string verb = (body ?? "").Trim();
+                if (verb == "clear") { WrathAccess.Events.EventHistory.Clear(); return "cleared" + System.Environment.NewLine; }
+                if (verb == "state")
+                {
+                    var sys = WrathAccess.Exploration.Overlays.EventsSystem.Current;
+                    return "state=" + WrathAccess.Events.EventSettings.States[WrathAccess.Events.EventSettings.CurrentState()]
+                        + " system=" + (sys == null ? "none" : sys.On ? "on" : "off")
+                        + " tree=" + (sys?.Tree?.FullPath ?? "none")
+                        + " exploring=" + WrathAccess.Exploration.Overlays.OverlayManager.Exploring + System.Environment.NewLine;
+                }
+                if (verb.StartsWith("sim:")) return EventSim.Run(verb.Substring(4)) + System.Environment.NewLine;
+                if (verb.StartsWith("raise:"))
+                {
+                    var rest = verb.Substring(6);
+                    int colon = rest.IndexOf(':');
+                    if (colon <= 0) return "usage: raise:<type id>:<text>" + System.Environment.NewLine;
+                    var type = WrathAccess.Events.EventTypes.Get(rest.Substring(0, colon));
+                    if (type == null) return "no such event type" + System.Environment.NewLine;
+                    WrathAccess.Events.EventDispatcher.Raise(new WrathAccess.Events.TextEvent(type, rest.Substring(colon + 1)));
+                    return "raised" + System.Environment.NewLine;
+                }
+                int n;
+                if (!int.TryParse(verb, out n)) n = 40;
+                return WrathAccess.Events.EventHistory.Dump(n);
+            }));
         }
 
         private static string RefreshAssets()
@@ -65,6 +110,9 @@ namespace WrathAccess.Dev
             s.UnregisterRoute("/loadsave");
             s.UnregisterRoute("/assets");
             s.UnregisterRoute("/imgui");
+            s.UnregisterRoute("/trace");
+            s.UnregisterRoute("/events");
+            EventTracer.Stop(); // drops its event-bus subscription and writes what it has
         }
 
         // Fire one of our InputActions by key, exactly as InputManager.Tick routes a real press: a UI action

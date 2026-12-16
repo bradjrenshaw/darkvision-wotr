@@ -53,7 +53,16 @@ namespace WrathAccess.Exploration
                 // Vespertilio: pick a skill): the item's own click casts the parent, a silent
                 // no-op, and the sighted player has to use the arrow flyout. Offer the flyout.
                 if (ItemHasVariants(slot) && OpenConvertMenu(slot)) return;
-                vm.OnMainClick(); // other items / unknown kinds: the game's click
+                // Other items / unknown kinds: the game's click. A scroll or wand that needs a target
+                // enters aim in there, silently, so say so as a spell does (and when a second click on
+                // the same item dropped the aim).
+                var before = Handler?.SelectedAbility;
+                vm.OnMainClick();
+                var after = Handler?.SelectedAbility;
+                if (after != null && after != before)
+                    Tts.Speak(Loc.T("target.begin", new { name = slot.GetTitle() }), interrupt: true);
+                else if (before != null && after == null)
+                    Tts.Speak(Loc.T("target.cancelled"), interrupt: true);
                 return;
             }
 
@@ -96,14 +105,18 @@ namespace WrathAccess.Exploration
 
         /// <summary>True when activating this slot FIRES on the spot with no further prompt: an
         /// owner-anchored ability that is castable now (the game casts it straight from the click),
-        /// or a non-ability slot (items, activatable toggles — routed to OnMainClick). Targeted
-        /// abilities enter aim, convert flyouts open a menu, uncastable ones only play the refusal —
+        /// or a non-ability slot (potions and other items used on oneself, activatable toggles — routed
+        /// to OnMainClick). Targeted abilities and items (scrolls, wands) enter aim, convert flyouts open a menu, uncastable ones only play the refusal —
         /// none of those need a confirmation step.</summary>
         internal static bool IsImmediate(MechanicActionBarSlot slot)
         {
             if (slot == null) return false;
             var ability = AbilityOf(slot);
-            if (ability == null) return true;
+            if (ability == null)
+            {
+                var used = (slot as MechanicActionBarSlotItem)?.Item?.Ability?.Data;
+                return used == null || (used.TargetAnchor == AbilityTargetAnchor.Owner && !ItemHasVariants(slot));
+            }
             if (WantsConvertMenu(slot, ability)) return false;
             if (!slot.IsPossibleActive()) return false;
             return ability.TargetAnchor == AbilityTargetAnchor.Owner;

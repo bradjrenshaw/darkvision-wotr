@@ -8,7 +8,8 @@ namespace WrathAccess
     /// Speaks the game's own "you can't do that" warnings (<see cref="IWarningNotificationUIHandler"/>) — the
     /// toast it shows when an action is refused: ability-cast refusals (with the exact restriction reason),
     /// "not enough actions", "no path", save/rest warnings, etc. So a refused cast reports the game's precise
-    /// reason instead of a generic guess. A persistent EventBus subscriber, like <see cref="GameLogReader"/>.
+    /// reason instead of a generic guess. A persistent EventBus subscriber; each warning is raised as a
+    /// <see cref="WrathAccess.Events.WarningEvent"/>.
     /// </summary>
     internal sealed class WarningReader : IWarningNotificationUIHandler
     {
@@ -42,12 +43,29 @@ namespace WrathAccess
         }
 
         // Text form: already the reason text (e.g. an ability target restriction's message).
-        public void HandleWarning(string text, bool addToLog = true) { Count++; Speak(text); }
+        public void HandleWarning(string text, bool addToLog = true)
+        {
+            // "Round 2" comes this way too; it refuses nothing, and has an event of its own.
+            if (WrathAccess.Events.CombatFlow.IsRoundNotice(text)) return;
+            Count++;
+            Speak(text);
+        }
+
+        // A warning is an EVENT (urgent by default: feedback to something the player just did), so
+        // it is configured, prioritized and recorded like everything else.
+        private static string _last;
+        private static int _lastFrame;
 
         private static void Speak(string text)
         {
             if (!Main.Enabled || string.IsNullOrWhiteSpace(text)) return;
-            Tts.Speak(text, interrupt: false); // reactive feedback — queue behind any current line
+            text = TextUtil.StripRichText(text);
+            if (string.IsNullOrWhiteSpace(text)) return;
+            // More than one of the game's windows can raise the same notice at once.
+            if (text == _last && UnityEngine.Time.frameCount == _lastFrame) return;
+            _last = text;
+            _lastFrame = UnityEngine.Time.frameCount;
+            WrathAccess.Events.EventDispatcher.Raise(new WrathAccess.Events.WarningEvent(text));
         }
     }
 }

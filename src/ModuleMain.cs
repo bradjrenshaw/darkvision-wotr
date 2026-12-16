@@ -47,6 +47,12 @@ namespace WrathAccess
                 // newer generation's patches if an old Dispose ever ran late.
                 _harmony = new Harmony("WrathAccess.gen" + WrathAccess.Modularity.ModuleLoader.Generation);
                 _harmony.PatchAll(Assembly.GetExecutingAssembly());
+                // Events: the list of event types and the settings lookups are rebuilt per load (statics
+                // survive a same-image reload), and the hooks that tell which barks the game voices
+                // are applied one by one (a missing target must not take the other patches with it).
+                WrathAccess.Events.EventTypes.Reset();
+                WrathAccess.Events.EventSettings.Reset();
+                WrathAccess.Events.VoicedLines.Install(_harmony);
                 // Verify the pointer-cursor patch actually attached (this class of bug has bitten us before).
                 var tick = HarmonyLib.AccessTools.Method(typeof(Kingmaker.Controllers.Clicks.PointerController), "Tick");
                 var pinfo = tick != null ? Harmony.GetPatchInfo(tick) : null;
@@ -65,17 +71,19 @@ namespace WrathAccess
                 WrathAccess.Exploration.Overlays.OverlaySettingsRegistry.BuildOverlays();
                 // Build the saved additional speech configs + re-apply their values (same post-load pattern).
                 WrathAccess.Speech.SpeechConfigRegistry.BuildConfigs();
-                // Event settings (built after the config roster so the speech-config pickers list them).
-                WrathAccess.Events.EventRegistry.RegisterDefaults();
+                // (Event settings are an overlay system now: Overlays.EventsSystem, built with the overlays.)
+                WrathAccess.Events.EventDispatcher.Reset(); // same-image reload: nothing half-collected survives
                 ScreenManager.Initialize();
-                // Game-log reading (barks, rolls, loot, …) lives in the overlays' Log system — see
-                // Overlays.LogSystem (per-overlay, per-message-type toggles) fed by the LogFeed Harmony tap.
-                WarningReader.Initialize(); // speak the game's "can't do that" warnings (refusal reasons)
+                // The game's log (barks, rolls, loot, ...) is a SOURCE of events: Events.LogSource, a
+                // Harmony tap applied with the rest; warnings are another (WarningReader).
+                WarningReader.Initialize(); // raise the game's "can't do that" warnings as urgent events
                 WrathAccess.Exploration.CombineMenu.Initialize(); // the game's combine radial (puzzle slab spaces) as a menu
                 WrathAccess.ModUI.ModUi.Initialize(); // other mods' windows (Unity Mod Manager etc.); hooks nothing until one opens
                 WrathAccess.ModUI.Reflect.Reset();          // late-bound members of other mods: look them up afresh
                 WrathAccess.ModUI.Mods.Bi2tl.Bi2tl.Reset(); // Buff It 2 The Limit (found by name when it is installed)
-                WrathAccess.Events.EventBusAdapter.Initialize(); // turn game damage/buff events into mod events
+                WrathAccess.Events.EventBusAdapter.Initialize(); // turn game heal/buff events into mod events
+                WrathAccess.Events.CombatFlow.Initialize();      // combat start and end, rounds, turn order
+                WrathAccess.Events.CombatSource.Initialize();    // damage, deaths, and where attacks and spells begin and end
                 DialogVisibility.Initialize(); // track when the dialogue window is actually shown/clickable
                 // Per-area curated data (assets/descriptions) re-reads on the next tick. A hot reload of an
                 // UNCHANGED module dll re-runs Load on the same image (Mono binds by name), so the
@@ -122,6 +130,8 @@ namespace WrathAccess
             try { WrathAccess.Exploration.CombineMenu.Shutdown(); } catch (Exception e) { Log?.Error("[dispose] combine: " + e); }
             try { WrathAccess.ModUI.ModUi.Shutdown(); } catch (Exception e) { Log?.Error("[dispose] modui: " + e); }
             try { WrathAccess.Events.EventBusAdapter.Shutdown(); } catch (Exception e) { Log?.Error("[dispose] events: " + e); }
+            try { WrathAccess.Events.CombatFlow.Shutdown(); } catch (Exception e) { Log?.Error("[dispose] combat flow: " + e); }
+            try { WrathAccess.Events.CombatSource.Shutdown(); } catch (Exception e) { Log?.Error("[dispose] combat events: " + e); }
             try { DialogVisibility.Shutdown(); } catch (Exception e) { Log?.Error("[dispose] dialog: " + e); }
             try { _harmony?.UnpatchAll(_harmony.Id); } catch (Exception e) { Log?.Error("[dispose] harmony: " + e); }
             _harmony = null;
@@ -189,11 +199,15 @@ namespace WrathAccess
                 WrathAccess.Screens.SetupWizardScreen.Open();
             }
             WrathAccess.ModUI.ModUi.Tick(); // is another mod's window open? (before the stack resolves, so its screen lands this frame)
+#if DEBUG
+            WrathAccess.Dev.EventTracer.Tick(); // developer-only event trace (pit states + file writes); idle unless /trace on
+#endif
             ScreenManager.Tick();
             WrathAccess.UI.Navigation.TickTypeahead(); // typed letters → type-ahead search (after dispatch)
             ControlState.Tick(); // settle the debounced control state before its consumers below
             TickPause(); // announce the game's pause state whenever it changes (ours OR the game's own)
             TickControl(); // chime when a cutscene/scripted event takes or returns control of the party
+            WrathAccess.Events.CombatFlow.Tick(); // the turn order, before the first turn is announced
             WrathAccess.Exploration.CombatMode.TickTurn(); // announce whose turn it is in turn-based combat
             WrathAccess.Exploration.WorldModel.Tick(); // refresh the area entity registry before consumers read it
             WrathAccess.Exploration.FogExplored.Tick(UnityEngine.Time.unscaledDeltaTime); // read the game's explored layer (fog G channel)

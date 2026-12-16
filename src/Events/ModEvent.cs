@@ -18,25 +18,48 @@ namespace WrathAccess.Events
         All = Party | Enemy | Neutral,
     }
 
-    /// <summary>Declares an event's settings: a display label, an optional group, and which source types
-    /// it applies to (<see cref="EventSources.None"/> = sourceless). Discovered by <see cref="EventRegistry"/>.</summary>
+    /// <summary>Declares one of the mod's own event types: a display label, the category it is
+    /// configured with (an id from <see cref="EventTypes"/>), and which creature buckets it can fall in
+    /// (<see cref="EventSources.None"/> = it never concerns one creature). Discovered by
+    /// <see cref="EventTypes"/>; the settings key is the class name without "Event", in snake case.</summary>
     [AttributeUsage(AttributeTargets.Class, Inherited = false)]
     internal sealed class EventSettingsAttribute : Attribute
     {
         public string Label { get; }
-        public string Group { get; }
+        public string Category { get; }
         public EventSources Sources { get; }
-        public EventSettingsAttribute(string label, string group = null, EventSources sources = EventSources.None)
-        { Label = label; Group = group; Sources = sources; }
+        /// <summary>A line of the game's own text (the "text" bucket, spoken one after another).</summary>
+        public bool Text { get; set; }
+        /// <summary>Not spoken while one of our screens covers the game.</summary>
+        public bool SilencedWhenCovered { get; set; }
+        /// <summary>The "game message" preset group it answers to, if any.</summary>
+        public string LogGroup { get; set; }
+        /// <summary>Can be spoken at several levels of detail.</summary>
+        public bool HasDetail { get; set; }
+        public EventSettingsAttribute(string label, string category, EventSources sources = EventSources.None)
+        { Label = label; Category = category; Sources = sources; }
     }
 
     /// <summary>
-    /// One thing that happened (a game event we hook, or one we raise ourselves), queued through
-    /// <see cref="EventDispatcher"/> and read out per its (per-source) settings. PROTOTYPE: each instance
-    /// is dispatched individually — no consolidation of, say, a fireball's per-target damage yet.
+    /// One FACT: a thing that happened (a game event we hook, a line the game printed, or something we
+    /// raise ourselves). Facts go to <see cref="EventDispatcher"/>, which groups them into actions,
+    /// decides from the engaged overlay's event settings whether and how each is spoken, and records
+    /// them in <see cref="EventHistory"/>. See docs/design/events-system.md.
     /// </summary>
     internal abstract class ModEvent
     {
+        /// <summary>The kind of event this is: what its settings and history entry are keyed by.</summary>
+        public virtual EventType Type => EventTypes.ForClass(GetType());
+
+        /// <summary>The game is playing this line aloud itself (a voice-acted bark).</summary>
+        public virtual bool Voiced => false;
+
+        /// <summary>When it was raised (real time, so a pause does not hold anything back).</summary>
+        internal float RaisedAt;
+
+        /// <summary>Set once a line led by this fact has been spoken.</summary>
+        internal bool Spoken;
+
         /// <summary>The unit this event concerns (source classification + world position); null = sourceless.</summary>
         public virtual UnitEntityData Unit => null;
 

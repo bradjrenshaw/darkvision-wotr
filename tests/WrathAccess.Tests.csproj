@@ -14,6 +14,8 @@
        feature: it enforces the boundary). -->
   <ItemGroup>
     <Compile Include="..\src\UI\Graph\**\*.cs" LinkBase="GraphSources" />
+    <!-- The events grouper is BCL-only for the same reason: recorded sequences are replayed through it here. -->
+    <Compile Include="..\src\Events\Grouping\**\*.cs" LinkBase="EventGrouping" />
   </ItemGroup>
 
   <ItemGroup>

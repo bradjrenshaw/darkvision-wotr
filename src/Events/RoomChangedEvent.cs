@@ -5,7 +5,7 @@ namespace WrathAccess.Events
     /// <summary>The review/movement cursor (or the player) entered a different room — raised by
     /// <see cref="RoomMap"/>'s dwell-gated room tracker. Sourceless. Reads the room's description
     /// (number + class), the same text the tracker spoke directly before.</summary>
-    [EventSettings("Room changed", "exploration")]
+    [EventSettings("Room changed", "world")]
     internal sealed class RoomChangedEvent : ModEvent
     {
         private readonly RoomMap.Room _room;

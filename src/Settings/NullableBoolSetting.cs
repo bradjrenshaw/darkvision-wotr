@@ -32,7 +32,11 @@ namespace WrathAccess.Settings
         public bool IsOverridden => LocalValue.HasValue;
 
         /// <summary>The value that takes effect: explicit override if set, else the global fallback.</summary>
-        public bool Resolved => LocalValue ?? (Fallback != null && Fallback.Get());
+        /// <summary>Where the inherited value comes from when it is not one plain setting (a chain
+        /// of layers, as in the event settings). When set it replaces <see cref="Fallback"/>.</summary>
+        public Func<bool> ResolveInherited;
+
+        public bool Resolved => LocalValue ?? (ResolveInherited != null ? ResolveInherited() : (Fallback != null && Fallback.Get()));
 
         public void SetExplicit(bool value)
         {

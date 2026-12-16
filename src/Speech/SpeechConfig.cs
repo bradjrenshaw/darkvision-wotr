@@ -132,10 +132,12 @@ namespace WrathAccess.Speech
             return ctx != null && ctx.Speak(SpeechManager.UiQueue, Profile, text, interrupt ? SpeakFlags.Interrupt : SpeakFlags.None, out _) == Status.Ok;
         }
 
-        public bool Output(string text, bool interrupt = false)
+        /// <param name="front">Go to the head of the queue without cutting anything (urgent lines).</param>
+        public bool Output(string text, bool interrupt = false, bool front = false)
         {
             var ctx = SpeechManager.Context;
-            return ctx != null && ctx.Output(SpeechManager.UiQueue, Profile, text, interrupt ? SpeakFlags.Interrupt : SpeakFlags.None, out _) == Status.Ok;
+            var flags = interrupt ? SpeakFlags.Interrupt : front ? SpeakFlags.Front : SpeakFlags.None;
+            return ctx != null && ctx.Output(SpeechManager.UiQueue, Profile, text, flags, out _) == Status.Ok;
         }
 
         /// <summary>Cut the UI queue: what is speaking and what is pending.</summary>

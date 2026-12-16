@@ -163,10 +163,11 @@ namespace WrathAccess.Speech
 
         /// <summary>Speak an event line through <paramref name="config"/> on the EVENTS queue: synthesizer
         /// voices overlap (combat bursts), a screen reader queues as it always does.</summary>
-        public static bool SpeakEvent(SpeechConfig config, string text)
+        /// <param name="front">An urgent line: ahead of anything waiting on the queue, cutting nothing.</param>
+        public static bool SpeakEvent(SpeechConfig config, string text, bool front = false)
         {
             if (!Ready || config == null) return false;
-            return Context.Output(EventQueue, config.Profile, text, SpeakFlags.None, out _) == Status.Ok;
+            return Context.Output(EventQueue, config.Profile, text, front ? SpeakFlags.Front : SpeakFlags.None, out _) == Status.Ok;
         }
 
         /// <summary>Speak an event line AT a world position through <paramref name="config"/>: rendered

@@ -88,7 +88,16 @@ namespace WrathAccess.Exploration.Overlays
 
         public static bool Active => InExploration && _active >= 0;
 
+        /// <summary>The game itself is in front (focus mode on, the in-area / world-map / map /
+        /// battle context on top), whatever overlay is or is not selected. False while one of our
+        /// screens covers it: the events pipeline uses this for content that screen reads itself.</summary>
+        internal static bool Exploring => InExploration;
+
         private static Overlay Current => _active >= 0 ? _overlays[_active] : null;
+
+        /// <summary>The overlay the player has selected (live or not), or null when overlays are
+        /// cycled off. Settings that should not depend on what is on screen read this.</summary>
+        internal static Overlay Selected => _active >= 0 && _active < _overlays.Count ? _overlays[_active] : null;
 
         /// <summary>The overlay currently driving audio/cursor, or null when overlays are off — for
         /// callers (the scanner's review ping) that want the ACTIVE overlay's settings when there is

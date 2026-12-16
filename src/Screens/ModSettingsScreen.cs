@@ -41,7 +41,6 @@ namespace WrathAccess.Screens
             ("events", "Events", "category.events"),
             ("exploration", "Exploration", "category.exploration"),
             ("input", "Input", "category.input"),
-            ("log", "Log", "category.log"),
             ("overlays", "Overlays", "category.overlays"),
             ("scanner", "Scanner", "category.scanner"),
             ("speech", "Speech", "category.speech"),
@@ -203,11 +202,15 @@ namespace WrathAccess.Screens
             }
             else if (key == "events")
             {
-                // Two groups, both rendered generically: "Event settings" (per-source global defaults) and
-                // "Individual event customization" (per-event, per-source, inheriting those globals).
-                var events = ModSettings.Root.Get<CategorySetting>("events");
-                if (events != null)
-                    foreach (var s in events.Children) ModSettingNodes.Emit(b, s, k);
+                // The shared events tree (Overlays.EventsSystem), configured once for all overlays:
+                // by source, by kind of event (each with its individual events), then the per-game-state
+                // copies. A preset for the game's own messages sits on top for the common cases.
+                var d = SystemDefaults("events");
+                if (d != null)
+                {
+                    b.AddItem(ControlId.Structural(k + "preset"), BuildLogPresetDropdown(d));
+                    foreach (var s in d.Children) ModSettingNodes.Emit(b, s, k);
+                }
             }
             else if (key == "scanner")
             {
@@ -253,17 +256,6 @@ namespace WrathAccess.Screens
                         GraphNodes.Group(() => L("category.sonar", "Sonar")));
                     foreach (var s in d.Children) ModSettingNodes.Emit(b, s, k + "son.");
                     b.EndGroup();
-                }
-            }
-            else if (key == "log")
-            {
-                // The shared log message-type tree, configured once for all overlays — with a preset
-                // dropdown up top (same idiom as the UI verbosity presets) for the 90% cases.
-                var d = SystemDefaults("log");
-                if (d != null)
-                {
-                    b.AddItem(ControlId.Structural(k + "preset"), BuildLogPresetDropdown(d));
-                    foreach (var s in d.Children) ModSettingNodes.Emit(b, s, k);
                 }
             }
             else if (key == "enhancements")
@@ -348,25 +340,27 @@ namespace WrathAccess.Screens
 
         // Log presets — explicit NAMED sets (no automatic mode switching yet, user spec 2026-07-08):
         // - Default Realtime With Pause: combat + magic silenced (the events system speaks those),
-        //   saving throws off, every other message type on.
+        //   every other message type on.
         // - Default Turn Based: everything on.
         // - Nothing: everything off.
         // Same derived-state idiom as the verbosity dropdown: the current selection is computed from
         // the live toggles; hand-edits read back as "Custom". Only the on/off toggles are touched.
-        internal static NodeVtable BuildLogPresetDropdown(CategorySetting logRoot, string labelOverride = null)
+        internal static NodeVtable BuildLogPresetDropdown(CategorySetting eventsRoot, string labelOverride = null)
         {
-            // Group key ("" = root-level, i.e. Other messages) -> toggle.
-            var toggles = new List<KeyValuePair<string, BoolSetting>>();
-            foreach (var s in logRoot.Children)
+            // The Announce of every GAME MESSAGE event (the game's log lines) under Individual events,
+            // each with the old log group it belonged to (the presets are defined on those groups).
+            // "On" is "follow the category" (no override left behind).
+            var toggles = new List<KeyValuePair<string, NullableBoolSetting>>();
+            foreach (var type in WrathAccess.Events.EventTypes.All)
             {
-                if (s is BoolSetting rb) toggles.Add(new KeyValuePair<string, BoolSetting>("", rb));
-                else if (s is CategorySetting sub)
-                    foreach (var c in sub.Children)
-                        if (c is BoolSetting gb) toggles.Add(new KeyValuePair<string, BoolSetting>(sub.Key, gb));
+                if (!type.Text || type.LogGroup == null) continue;
+                var t = WrathAccess.Events.EventSettings.EventNode(eventsRoot, type)
+                    ?.Get<CategorySetting>("text")?.Get<NullableBoolSetting>("announce");
+                if (t == null) continue;
+                toggles.Add(new KeyValuePair<string, NullableBoolSetting>(type.LogGroup, t));
             }
 
-            bool RtwpValue(string group, BoolSetting t)
-                => group != "combat" && group != "magic" && !(group == "checks" && t.Key == "saves");
+            bool RtwpValue(string group) => group != "combat" && group != "magic";
 
             var labels = new List<string>
             {
@@ -381,8 +375,8 @@ namespace WrathAccess.Screens
                 bool rtwp = true, all = true, none = true;
                 foreach (var t in toggles)
                 {
-                    bool v = t.Value.Get();
-                    if (v != RtwpValue(t.Key, t.Value)) rtwp = false;
+                    bool v = t.Value.Resolved;
+                    if (v != RtwpValue(t.Key)) rtwp = false;
                     if (!v) all = false;
                     if (v) none = false;
                 }
@@ -395,7 +389,10 @@ namespace WrathAccess.Screens
                 ModSettings.Batch(() =>
                 {
                     foreach (var t in toggles)
-                        t.Value.Set(idx == 0 ? RtwpValue(t.Key, t.Value) : idx == 1);
+                    {
+                        bool on = idx == 0 ? RtwpValue(t.Key) : idx == 1;
+                        if (on) t.Value.Reset(); else t.Value.SetExplicit(false);
+                    }
                 });
             }
 
@@ -556,7 +553,7 @@ namespace WrathAccess.Screens
                     "defaults.walltones", "defaults.object", "defaults.fog", "defaults.path",
                 };
                 case "input": return new[] { "bindings" };
-                case "log": return new[] { "defaults.log" };
+                case "events": return new[] { "defaults.events" };
                 case "scanner": return new[] { "defaults.sonar", "sounds", "proxy_announce", "proxy_elem" };
                 case "speech": return new[] { "speech" };
                 case "ui": return new[] { "announcements", "ui" };

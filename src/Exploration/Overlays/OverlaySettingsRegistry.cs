@@ -31,7 +31,7 @@ namespace WrathAccess.Exploration.Overlays
             () => new PathInfoSystem(),
             () => new GlobalMapPointSystem(),
             () => new AoePreviewSystem(),
-            () => new LogSystem(),
+            () => new EventsSystem(),
             () => new GlobalMapSonarSystem(), // WorldMap-scoped: sweeps map points under the engaged overlay
             () => new TacticalCellSystem(),   // Tactical-scoped: the crusade battle grid's cell readout
         };
@@ -83,7 +83,7 @@ namespace WrathAccess.Exploration.Overlays
         // worldmap_sonar defaults OFF (2026-07-22): it sweeps every location on the map at once — the
         // old setup wizard's sonar step turned it off as its recommendation; now it just starts off.
         private static readonly HashSet<string> DefaultOn =
-            new HashSet<string> { "tactical_cell", "grid", "sonar", "fog", "object", "path", "aoe", "log", "worldmap_point" };
+            new HashSet<string> { "tactical_cell", "grid", "sonar", "fog", "object", "path", "aoe", "events", "worldmap_point" };
 
         private static readonly Dictionary<string, Overlay> _objects = new Dictionary<string, Overlay>();
         private static bool _cursorChangedWired;
@@ -316,8 +316,11 @@ namespace WrathAccess.Exploration.Overlays
                 if (src is CategorySetting fc && dst is CategorySetting tc) CopyValues(fc, tc);
                 else if (!(src is CategorySetting) && !(dst is CategorySetting))
                 {
+                    // LoadValue takes the file's token form, not the boxed value: without the
+                    // conversion nothing was copied and a custom copy started from the built-in
+                    // defaults, not from the shared defaults as they stood.
                     var v = src.BoxedValue;
-                    if (v != null) { try { dst.LoadValue(v); } catch { } }
+                    if (v != null) { try { dst.LoadValue(Newtonsoft.Json.Linq.JToken.FromObject(v)); } catch { } }
                 }
             }
         }
