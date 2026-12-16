@@ -176,8 +176,7 @@ namespace WrathAccess.Screens
                 () => Loc.T("wizard.events.log"), () => CurrentMode() == "log", () => Apply(events: false)));
         }
 
-        // The game's Combat + Magic log groups stay ON either way (verbose on purpose: alpha feedback on
-        // how much people keep). Events on: spoken in the world with DISTINCT enemy vs ally voices;
+        // This says HOW events sound; which ones are spoken is left to the event preset. Events on: spoken in the world with DISTINCT enemy vs ally voices;
         // neutrals share the ally voice, and sourceless (unitless) events get their own voice — they have
         // no map position, so they read NON-positionally (the dispatcher never speaks a sourceless event
         // spatially regardless). Otherwise the same events, all in the main voice and from no place.
@@ -195,8 +194,6 @@ namespace WrathAccess.Screens
             }
             else
                 foreach (var b in SourceBuckets) SetEventSource(b, enabled: true, config: "default", positional: false);
-            SetLogGroup("combat", true);
-            SetLogGroup("magic", true);
         });
 
         // Which mode the live settings reflect (read off the enemy bucket) — for the radio "selected"
@@ -212,22 +209,6 @@ namespace WrathAccess.Screens
             b?.Get<BoolSetting>("announce")?.Set(enabled);
             b?.Get<ChoiceSetting>("speech_config")?.Set(config);
             b?.Get<BoolSetting>("positional")?.Set(positional);
-        }
-
-        // Turn a whole group of the game's own messages (the old log groups: combat / magic) on or
-        // off: the switches of those event types in the shared events tree.
-        private static void SetLogGroup(string group, bool on)
-        {
-            var events = ModSettings.GetCategory("defaults.events");
-            if (events == null) return;
-            foreach (var type in WrathAccess.Events.EventTypes.All)
-            {
-                if (!type.Text || type.LogGroup != group) continue;
-                var announce = WrathAccess.Events.EventSettings.EventNode(events, type)
-                    ?.Get<CategorySetting>("text")?.Get<NullableBoolSetting>("announce");
-                if (announce == null) continue;
-                if (on) announce.Reset(); else announce.SetExplicit(false); // on = follow the category
-            }
         }
 
         // Reuse the slot's remembered config if it still exists, else create a fresh synthesizer config and

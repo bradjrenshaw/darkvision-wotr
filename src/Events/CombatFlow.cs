@@ -23,14 +23,14 @@ namespace WrathAccess.Events
         public override Message GetMessage() => Message.Raw(_text);
     }
 
-    [EventSettings("Combat started", "combat", Text = true, LogGroup = "combat")]
+    [EventSettings("Combat started", "combat", Text = true)]
     internal sealed class CombatStartedEvent : FlowEvent { public CombatStartedEvent(string text) : base(text) { } }
 
-    [EventSettings("Combat ended", "combat", Text = true, LogGroup = "combat")]
+    [EventSettings("Combat ended", "combat", Text = true)]
     internal sealed class CombatEndedEvent : FlowEvent { public CombatEndedEvent(string text) : base(text) { } }
 
     /// <summary>The initiative rolls that came in together, as one line in acting order.</summary>
-    [EventSettings("Turn order", "combat", Text = true, LogGroup = "combat")]
+    [EventSettings("Turn order", "combat", Text = true)]
     internal sealed class TurnOrderEvent : FlowEvent { public TurnOrderEvent(string text) : base(text) { } }
 
     [EventSettings("Rounds", "combat", Text = true)]

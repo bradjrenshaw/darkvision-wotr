@@ -51,8 +51,6 @@ namespace WrathAccess.Events
         /// <summary>Burst group: lines that arrive together with nothing linking them (the items from
         /// one container) are collected and spoken as one.</summary>
         public string Burst;
-        /// <summary>The old log reader's group, for the "game message" presets.</summary>
-        public string LogGroup;
         /// <summary>A grouped action that can be spoken at several levels of detail.</summary>
         public bool HasDetail;
 
@@ -183,7 +181,6 @@ namespace WrathAccess.Events
                     Sources = attr.Sources,
                     Text = attr.Text,
                     SilencedWhenCovered = attr.SilencedWhenCovered,
-                    LogGroup = attr.LogGroup,
                     HasDetail = attr.HasDetail,
                 };
                 if (Add(type)) _byClass[t] = type;
@@ -212,69 +209,69 @@ namespace WrathAccess.Events
             Structured("unit_unconscious", "life", "Falling unconscious");
             Structured("unit_recovered", "life", "Getting back up");
 
-            // The game's log, one type per log thread. Columns: category, id, label, thread class,
-            // old log group. Everything here is silenced while one of our screens covers the game,
+            // The game's log, one type per log thread. Columns: category, id, label, thread class.
+            // Everything here is silenced while one of our screens covers the game,
             // except where noted below.
             string[,] log =
             {
-                { "attacks", "msg_attack_feats", "Feats used in attacks", "RulebookAttackWithWeaponLogThread", "combat" },
-                { "attacks", "msg_deflect", "Arrow deflection", "UnitDeflectArrowLogThread", "combat" },
-                { "attacks", "msg_roll_chance", "Chance rolls", "RulebookRollChance", "checks" },
+                { "attacks", "msg_attack_feats", "Feats used in attacks", "RulebookAttackWithWeaponLogThread" },
+                { "attacks", "msg_deflect", "Arrow deflection", "UnitDeflectArrowLogThread" },
+                { "attacks", "msg_roll_chance", "Chance rolls", "RulebookRollChance" },
 
-                { "spells", "msg_concentration", "Concentration checks", "RulebookCheckConcentration", "magic" },
-                { "spells", "msg_defensive_casting", "Casting defensively", "RulebookCastingDefensivelyLogThread", "magic" },
-                { "spells", "msg_dispel", "Dispel magic", "RulebookDispellMagicLogThread", "magic" },
-                { "spells", "msg_spell_turning", "Spell turning", "SpellTurningLogThread", "magic" },
-                { "spells", "msg_kineticist", "Kineticist burn", "KineticistGlobalLogThread", "magic" },
+                { "spells", "msg_concentration", "Concentration checks", "RulebookCheckConcentration" },
+                { "spells", "msg_defensive_casting", "Casting defensively", "RulebookCastingDefensivelyLogThread" },
+                { "spells", "msg_dispel", "Dispel magic", "RulebookDispellMagicLogThread" },
+                { "spells", "msg_spell_turning", "Spell turning", "SpellTurningLogThread" },
+                { "spells", "msg_kineticist", "Kineticist burn", "KineticistGlobalLogThread" },
 
-                { "checks", "msg_perception", "Perception", "PerceptionLogThread", "checks" },
-                { "checks", "msg_pick_lock", "Pick lock", "PickLockLogThread", "checks" },
-                { "checks", "msg_disarm_trap", "Disarm trap", "DisarmTrapLogThread", "checks" },
-                { "checks", "msg_skinning", "Skinning", "SkinningRollSkillCheckLogThread", "checks" },
-                { "checks", "msg_dialogue_checks", "Dialogue skill checks", "DialogCueLogThread", "dialogue" },
+                { "checks", "msg_perception", "Perception", "PerceptionLogThread" },
+                { "checks", "msg_pick_lock", "Pick lock", "PickLockLogThread" },
+                { "checks", "msg_disarm_trap", "Disarm trap", "DisarmTrapLogThread" },
+                { "checks", "msg_skinning", "Skinning", "SkinningRollSkillCheckLogThread" },
+                { "checks", "msg_dialogue_checks", "Dialogue skill checks", "DialogCueLogThread" },
 
-                { "life", "msg_fake_death", "Fake death", "UnitFakeDeathMessageLogThread", "combat" },
+                { "life", "msg_fake_death", "Fake death", "UnitFakeDeathMessageLogThread" },
 
-                { "combat", "msg_stealth", "Stealth spotted", "UnitInStealthSpottedLogThread", "combat" },
-                { "combat", "msg_hit_dice", "Hit dice restrictions", "HitDiceRestrictionLogThread", "combat" },
+                { "combat", "msg_stealth", "Stealth spotted", "UnitInStealthSpottedLogThread" },
+                { "combat", "msg_hit_dice", "Hit dice restrictions", "HitDiceRestrictionLogThread" },
 
-                { "speech", "msg_barks", "Barks", "BarkLogThread", "dialogue" },
-                { "speech", "msg_dialogue_history", "Dialogue history", "DialogHistoryLogThread", "dialogue" },
-                { "speech", "msg_dialogue_started", "Dialogue started", "DialogLogThread", "dialogue" },
-                { "speech", "msg_alignment", "Alignment shifts", "AlignmentShiftLogThread", "dialogue" },
-                { "speech", "msg_narrative", "Narrative messages", "MessageLogThread", "world" },
+                { "speech", "msg_barks", "Barks", "BarkLogThread" },
+                { "speech", "msg_dialogue_history", "Dialogue history", "DialogHistoryLogThread" },
+                { "speech", "msg_dialogue_started", "Dialogue started", "DialogLogThread" },
+                { "speech", "msg_alignment", "Alignment shifts", "AlignmentShiftLogThread" },
+                { "speech", "msg_narrative", "Narrative messages", "MessageLogThread" },
 
-                { "items", "msg_loot", "Items collected", "ItemsCollectionLogThread", "world" },
-                { "items", "msg_equipment", "Equipment changes", "UnitEquipmentLogThread", "world" },
-                { "items", "msg_party_xp", "Party experience", "PartyGainExperienceLogThread", "world" },
-                { "items", "msg_unit_xp", "Character experience", "UnitGainExperienceLogThread", "world" },
-                { "items", "msg_identify", "Item identification", "IdentifyLogThread", "world" },
-                { "items", "msg_party_encumbrance", "Party encumbrance", "PartyEncumbranceLogThread", "world" },
-                { "items", "msg_unit_encumbrance", "Character encumbrance", "UnitEncumbranceLogThread", "world" },
-                { "items", "msg_rest", "Rest", "RestFinishedLogThread", "world" },
-                { "items", "msg_time", "Game time", "GameTimeAdvancedLogThread", "world" },
-                { "items", "msg_features", "Special features", "SpecialFeatureChangedLogThread", "world" },
-                { "items", "msg_location", "Location", "LocationLogThread", "world" },
+                { "items", "msg_loot", "Items collected", "ItemsCollectionLogThread" },
+                { "items", "msg_equipment", "Equipment changes", "UnitEquipmentLogThread" },
+                { "items", "msg_party_xp", "Party experience", "PartyGainExperienceLogThread" },
+                { "items", "msg_unit_xp", "Character experience", "UnitGainExperienceLogThread" },
+                { "items", "msg_identify", "Item identification", "IdentifyLogThread" },
+                { "items", "msg_party_encumbrance", "Party encumbrance", "PartyEncumbranceLogThread" },
+                { "items", "msg_unit_encumbrance", "Character encumbrance", "UnitEncumbranceLogThread" },
+                { "items", "msg_rest", "Rest", "RestFinishedLogThread" },
+                { "items", "msg_time", "Game time", "GameTimeAdvancedLogThread" },
+                { "items", "msg_features", "Special features", "SpecialFeatureChangedLogThread" },
+                { "items", "msg_location", "Location", "LocationLogThread" },
 
-                { "world", "msg_other", "Other game messages", "", "" },
+                { "world", "msg_other", "Other game messages", "" },
 
-                { "crusade", "msg_crusade_morale", "Crusade morale", "KingdomMoraleChangeLogThread", "crusade" },
+                { "crusade", "msg_crusade_morale", "Crusade morale", "KingdomMoraleChangeLogThread" },
                 // No thread of its own: what the retired threads print while a battle is on.
-                { "crusade", "msg_battle_attacks", "Battle attacks and damage", "(battle)", "crusade" },
-                { "crusade", "msg_battle_turns", "Battle turns", "TacticalCombatTurnLogThread", "crusade" },
-                { "crusade", "msg_battle_skip_turns", "Skipped turns", "TacticalCombatSkipTurnLogThread", "crusade" },
-                { "crusade", "msg_battle_postponed_turns", "Postponed turns", "TacticalCombatPostponeTurnLogThread", "crusade" },
-                { "crusade", "msg_battle_morale", "Battle morale", "TacticalCombatMoraleLogThread", "crusade" },
-                { "crusade", "msg_battle_resurrect", "Resurrections", "TacticalCombatResurrectLogThread", "crusade" },
-                { "crusade", "msg_battle_deaths", "Unit deaths", "TacticalCombatUnitsDiedThread", "crusade" },
+                { "crusade", "msg_battle_attacks", "Battle attacks and damage", "(battle)" },
+                { "crusade", "msg_battle_turns", "Battle turns", "TacticalCombatTurnLogThread" },
+                { "crusade", "msg_battle_skip_turns", "Skipped turns", "TacticalCombatSkipTurnLogThread" },
+                { "crusade", "msg_battle_postponed_turns", "Postponed turns", "TacticalCombatPostponeTurnLogThread" },
+                { "crusade", "msg_battle_morale", "Battle morale", "TacticalCombatMoraleLogThread" },
+                { "crusade", "msg_battle_resurrect", "Resurrections", "TacticalCombatResurrectLogThread" },
+                { "crusade", "msg_battle_deaths", "Unit deaths", "TacticalCombatUnitsDiedThread" },
 
-                { "feedback", "msg_restrictions", "Interaction restrictions", "InteractionRestrictionLogThread", "world" },
+                { "feedback", "msg_restrictions", "Interaction restrictions", "InteractionRestrictionLogThread" },
             };
             for (int i = 0; i < log.GetLength(0); i++)
             {
                 var type = new EventType
                 {
-                    Category = log[i, 0], Id = log[i, 1], Label = log[i, 2], LogGroup = log[i, 4],
+                    Category = log[i, 0], Id = log[i, 1], Label = log[i, 2],
                     Text = true, SilencedWhenCovered = true,
                 };
                 if (!Add(type)) continue;

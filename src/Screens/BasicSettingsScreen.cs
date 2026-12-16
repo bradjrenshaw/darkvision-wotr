@@ -129,11 +129,11 @@ namespace WrathAccess.Screens
             if (dirType != null)
                 b.AddItem(ControlId.Structural(k + "ann.dirtype"),
                     ModSettingNodes.ChoiceSettingDropdown(dirType));
-            var log = ModSettingsScreen.SystemDefaults("events");
-            if (log != null)
-                b.AddItem(ControlId.Structural(k + "ann.logpreset"),
-                    ModSettingsScreen.BuildLogPresetDropdown(log,
-                        L("basic.log_detail", "Log detail")));
+            var events = ModSettingsScreen.SystemDefaults("events");
+            if (events != null)
+                b.AddItem(ControlId.Structural(k + "ann.eventpreset"),
+                    ModSettingsScreen.BuildEventPresetDropdown(events,
+                        L("basic.event_preset", "Event preset")));
             b.AddItem(ControlId.Structural(k + "ann.events"), BuildEventLevelDropdown());
             b.EndGroup();
 
@@ -253,14 +253,15 @@ namespace WrathAccess.Screens
             ("Off", "basic.ev.off", new string[0]),
             ("Party only", "basic.ev.party", new[] { "party" }),
             ("Party and enemies", "basic.ev.party_enemies", new[] { "party", "enemy" }),
-            ("Everything", "basic.ev.all", new[] { "party", "enemy", "neutral", "unitless" }),
+            ("Everyone", "basic.ev.all", new[] { "party", "enemy", "neutral", "unitless" }),
         };
 
         private static NodeVtable BuildEventLevelDropdown()
         {
             var buckets = new List<(string Key, BoolSetting Enabled)>();
             // The shared events tree's buckets (who an event is about). The "text" bucket (the game's
-            // own messages) is not part of this dropdown: the Log detail preset above shapes those.
+            // own messages) is not part of this dropdown. No preset touches these either, so "party only"
+            // can be laid over any of them (the preset then reads Custom).
             var settings = ModSettingsScreen.SystemDefaults("events")?.Get<CategorySetting>("sources");
             if (settings != null)
                 foreach (var c in settings.Children)

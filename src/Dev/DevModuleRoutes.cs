@@ -59,6 +59,7 @@ namespace WrathAccess.Dev
             // GET or POST <n> = the newest n entries (default 40); POST clear; POST state = which
             // settings apply now; POST raise:<type id>:<text> = inject a game message of that type;
             // POST sim:<scenario>[:enemy] = a made-up attack, spell or death (see EventSim).
+            // POST presets = try every option against every event preset (see PresetCheck).
             s.RegisterRoute("/events", (method, body, query) => s.OnMain(() =>
             {
                 string verb = (body ?? "").Trim();
@@ -76,6 +77,7 @@ namespace WrathAccess.Dev
                         + " tree=" + (sys?.Tree?.FullPath ?? "none")
                         + " exploring=" + WrathAccess.Exploration.Overlays.OverlayManager.Exploring + System.Environment.NewLine;
                 }
+                if (verb == "presets") return PresetCheck.Run(WrathAccess.Settings.ModSettings.GetCategory("defaults.events"));
                 if (verb.StartsWith("sim:")) return EventSim.Run(verb.Substring(4)) + System.Environment.NewLine;
                 if (verb.StartsWith("raise:"))
                 {

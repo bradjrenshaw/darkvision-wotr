@@ -35,8 +35,6 @@ namespace WrathAccess.Events
         public bool Text { get; set; }
         /// <summary>Not spoken while one of our screens covers the game.</summary>
         public bool SilencedWhenCovered { get; set; }
-        /// <summary>The "game message" preset group it answers to, if any.</summary>
-        public string LogGroup { get; set; }
         /// <summary>Can be spoken at several levels of detail.</summary>
         public bool HasDetail { get; set; }
         public EventSettingsAttribute(string label, string category, EventSources sources = EventSources.None)

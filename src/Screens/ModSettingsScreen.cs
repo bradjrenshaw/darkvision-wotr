@@ -204,11 +204,11 @@ namespace WrathAccess.Screens
             {
                 // The shared events tree (Overlays.EventsSystem), configured once for all overlays:
                 // by source, by kind of event (each with its individual events), then the per-game-state
-                // copies. A preset for the game's own messages sits on top for the common cases.
+                // copies. The preset on top fills all of it in (bar the voices).
                 var d = SystemDefaults("events");
                 if (d != null)
                 {
-                    b.AddItem(ControlId.Structural(k + "preset"), BuildLogPresetDropdown(d));
+                    b.AddItem(ControlId.Structural(k + "preset"), BuildEventPresetDropdown(d));
                     foreach (var s in d.Children) ModSettingNodes.Emit(b, s, k);
                 }
             }
@@ -338,66 +338,16 @@ namespace WrathAccess.Screens
                 labels, Current, Apply, selectableCount: VerbosityPresets.Length);
         }
 
-        // Log presets — explicit NAMED sets (no automatic mode switching yet, user spec 2026-07-08):
-        // - Default Realtime With Pause: combat + magic silenced (the events system speaks those),
-        //   every other message type on.
-        // - Default Turn Based: everything on.
-        // - Nothing: everything off.
-        // Same derived-state idiom as the verbosity dropdown: the current selection is computed from
-        // the live toggles; hand-edits read back as "Custom". Only the on/off toggles are touched.
-        internal static NodeVtable BuildLogPresetDropdown(CategorySetting eventsRoot, string labelOverride = null)
+        /// <summary>The preset of one events tree (the shared defaults, or an overlay's own copy). The
+        /// value is worked out from the options themselves, so it and they never disagree.</summary>
+        internal static NodeVtable BuildEventPresetDropdown(CategorySetting events, string labelOverride = null)
         {
-            // The Announce of every GAME MESSAGE event (the game's log lines) under Individual events,
-            // each with the old log group it belonged to (the presets are defined on those groups).
-            // "On" is "follow the category" (no override left behind).
-            var toggles = new List<KeyValuePair<string, NullableBoolSetting>>();
-            foreach (var type in WrathAccess.Events.EventTypes.All)
-            {
-                if (!type.Text || type.LogGroup == null) continue;
-                var t = WrathAccess.Events.EventSettings.EventNode(eventsRoot, type)
-                    ?.Get<CategorySetting>("text")?.Get<NullableBoolSetting>("announce");
-                if (t == null) continue;
-                toggles.Add(new KeyValuePair<string, NullableBoolSetting>(type.LogGroup, t));
-            }
-
-            bool RtwpValue(string group) => group != "combat" && group != "magic";
-
-            var labels = new List<string>
-            {
-                L("preset.default_rtwp", "Default Realtime With Pause"),
-                L("preset.default_tb", "Default Turn Based"),
-                L("preset.nothing", "Nothing"),
-                L("preset.custom", "Custom"),
-            };
-
-            int Current()
-            {
-                bool rtwp = true, all = true, none = true;
-                foreach (var t in toggles)
-                {
-                    bool v = t.Value.Resolved;
-                    if (v != RtwpValue(t.Key)) rtwp = false;
-                    if (!v) all = false;
-                    if (v) none = false;
-                }
-                return rtwp ? 0 : all ? 1 : none ? 2 : 3;
-            }
-
-            void Apply(int idx)
-            {
-                if (idx < 0 || idx > 2) return; // choosing Custom = keep as-is
-                ModSettings.Batch(() =>
-                {
-                    foreach (var t in toggles)
-                    {
-                        bool on = idx == 0 ? RtwpValue(t.Key) : idx == 1;
-                        if (on) t.Value.Reset(); else t.Value.SetExplicit(false);
-                    }
-                });
-            }
-
-            return ModSettingNodes.ChoiceDropdown(labelOverride ?? L("log.preset", "Preset"),
-                labels, Current, Apply, selectableCount: 3);
+            var labels = WrathAccess.Events.EventPresets.Ids.Select(id => L("events.preset." + id, id)).ToList();
+            labels.Add(L("preset.custom", "Custom"));
+            return ModSettingNodes.ChoiceDropdown(labelOverride ?? L("events.preset", "Preset"), labels,
+                () => WrathAccess.Events.EventPresets.Current(events),
+                i => WrathAccess.Events.EventPresets.Apply(events, i),
+                selectableCount: WrathAccess.Events.EventPresets.Ids.Length);
         }
 
         internal static CategorySetting SystemDefaults(string key)
@@ -450,7 +400,10 @@ namespace WrathAccess.Screens
             {
                 var custom = sysCat.Get<CategorySetting>("custom");
                 if (custom != null)
+                {
+                    if (key == "events") b.AddItem(ControlId.Structural(sk + "preset"), BuildEventPresetDropdown(custom));
                     foreach (var c in custom.Children) ModSettingNodes.Emit(b, c, sk);
+                }
                 b.AddItem(ControlId.Structural(sk + "reset"),
                     GraphNodes.Button(() => L("overlay.reset_defaults", "Reset to defaults"), () =>
                     {

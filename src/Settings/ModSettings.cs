@@ -43,7 +43,14 @@ namespace WrathAccess.Settings
             Main.Log?.Log("[settings] initialized at " + _path);
         }
 
-        public static void MarkDirty() { _dirty = true; SaveIfDirty(); }
+        /// <summary>Goes up whenever any setting may have changed: for answers worked out from many
+        /// settings that are asked for every frame.</summary>
+        public static int Revision { get; private set; }
+
+        /// <summary>Settings changed that are not in the file: nothing to save.</summary>
+        internal static void Touch() => Revision++;
+
+        public static void MarkDirty() { Revision++; _dirty = true; SaveIfDirty(); }
         public static void SaveIfDirty() { if (_dirty) Save(); }
 
         public static T GetSetting<T>(string path) where T : Setting
@@ -80,6 +87,7 @@ namespace WrathAccess.Settings
 
         public static void Load()
         {
+            Revision++;
             _unknownKeys.Clear();
             if (_path == null || !File.Exists(_path)) return;
             try
@@ -110,6 +118,7 @@ namespace WrathAccess.Settings
         public static void ReapplyUnknown()
         {
             if (_unknownKeys.Count == 0) return;
+            Revision++;
             var applied = new List<string>();
             foreach (var kv in _unknownKeys)
                 if (_byPath.TryGetValue(kv.Key, out var s)) { s.LoadValue(kv.Value); applied.Add(kv.Key); }

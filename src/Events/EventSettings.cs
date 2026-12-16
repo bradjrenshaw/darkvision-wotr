@@ -35,10 +35,10 @@ namespace WrathAccess.Events
     /// the event in G, the event, its category in G, its category, the source in G, the source.
     /// Priority follows the same order without the source level (it belongs to the category), and so
     /// does DETAIL (how much of a grouped action is spoken), which exists only where a category has
-    /// such actions. Two defaults differ by game state, on the principle that real time gets the
-    /// shorter form and turn-based the fuller one: detail is minimal in real-time combat and detailed
-    /// (everyone by name) in turn-based combat except for attacks, and a full
-    /// attack is reported as one total except in turn-based combat, where each attack is.
+    /// such actions. Some defaults differ by game state. Real time gets the shorter form and turn-based
+    /// the fuller one: detail is minimal in real-time combat and detailed (everyone by name) in
+    /// turn-based combat except for attacks, and a full attack is reported as one total except in
+    /// turn-based combat, where each attack is. And neutrals are heard from further off in a fight.
     /// </summary>
     internal static class EventSettings
     {
@@ -99,7 +99,9 @@ namespace WrathAccess.Events
             var sourceStates = StatesNode(sources);
             for (int i = 0; i < States.Length; i++)
                 foreach (var bucket in EventTypes.Buckets)
-                    AddFollowing(BucketNode(sourceStates[i], bucket), bucket, null, sources.Get<CategorySetting>(bucket));
+                    AddFollowing(BucketNode(sourceStates[i], bucket), bucket, null, sources.Get<CategorySetting>(bucket),
+                        // In a fight a neutral may be someone you are protecting: heard as far as an enemy.
+                        bucket == "neutral" && States[i] != "out_of_combat" ? 120 : (int?)null);
 
             // 2. By kind of event: each category follows the sources.
             var categories = new CategorySetting("categories", "By kind of event", localizationKey: "events.categories");
@@ -257,7 +259,8 @@ namespace WrathAccess.Events
         // One bucket's settings as "follow" settings. What they follow: the same bucket in
         // <paramref name="first"/> when that one was changed (the state-less copy of this node, for a
         // state node), otherwise <paramref name="otherwise"/> (the next level down).
-        private static void AddFollowing(CategorySetting node, string bucket, CategorySetting first, CategorySetting otherwise)
+        private static void AddFollowing(CategorySetting node, string bucket, CategorySetting first, CategorySetting otherwise,
+            int? distanceDefault = null)
         {
             var announce = new NullableBoolSetting("announce", "Announce", null, "event.enabled");
             announce.ResolveInherited = () => Changed(first, "announce") ? BoolOf(first, "announce") : BoolOf(otherwise, "announce");
@@ -272,7 +275,7 @@ namespace WrathAccess.Events
             positional.ResolveInherited = () => Changed(first, "positional") ? BoolOf(first, "positional") : BoolOf(otherwise, "positional");
             node.Add(positional);
 
-            var distance = new NullableIntSetting("max_distance", "Maximum distance", null, 0, 300, 10, "event.max_distance");
+            var distance = new NullableIntSetting("max_distance", "Maximum distance", null, 0, 300, 10, "event.max_distance", distanceDefault);
             distance.ResolveInherited = () => Changed(first, "max_distance") ? IntOf(first, "max_distance") : IntOf(otherwise, "max_distance");
             node.Add(distance);
         }
@@ -356,7 +359,7 @@ namespace WrathAccess.Events
             = new Dictionary<CategorySetting, Dictionary<SlotKey, Slot>>();
 
         /// <summary>Same-image reload: forget the trees of the previous run.</summary>
-        public static void Reset() => _slots.Clear();
+        public static void Reset() { _slots.Clear(); EventPresets.Reset(); }
 
         /// <summary>The decision for one event type in one bucket and state, from one events tree.</summary>
         public static EventPolicy Resolve(CategorySetting tree, EventType type, string bucket, int state)

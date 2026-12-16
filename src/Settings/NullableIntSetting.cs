@@ -16,12 +16,16 @@ namespace WrathAccess.Settings
         public IntSetting Fallback { get; }
         public int? LocalValue { get; private set; }
         public int Min { get; }
+        // The out-of-box state: null = inherit (the norm), or a value of its own.
+        private readonly int? _default;
         public int Max { get; }
         public int Step { get; }
 
         public NullableIntSetting(string key, string label, IntSetting fallback, int min, int max,
-            int step = 1, string localizationKey = "") : base(key, label, localizationKey)
+            int step = 1, string localizationKey = "", int? defaultValue = null) : base(key, label, localizationKey)
         {
+            _default = defaultValue;
+            LocalValue = defaultValue;
             Fallback = fallback;
             Min = min;
             Max = max;
@@ -45,7 +49,10 @@ namespace WrathAccess.Settings
             ModSettings.MarkDirty();
         }
 
-        public override void ResetToDefault() => Reset(); // default = no override (follow the fallback)
+        public override void ResetToDefault()
+        {
+            if (_default.HasValue) SetExplicit(_default.Value); else Reset();
+        }
 
         /// <summary>Clear the override so it follows the fallback again.</summary>
         public void Reset()
@@ -55,11 +62,14 @@ namespace WrathAccess.Settings
             ModSettings.MarkDirty();
         }
 
-        public override object BoxedValue => LocalValue.HasValue ? (object)LocalValue.Value : null; // null → not saved
+        // Inheriting is not saved, unless the default is a value: then it has to be said.
+        public override object BoxedValue => LocalValue.HasValue ? (object)LocalValue.Value
+            : _default.HasValue ? JValue.CreateNull() : null;
 
         public override void LoadValue(object value)
         {
-            if (value is JToken t)
+            if (value == null) LocalValue = null; // how a saved null arrives
+            else if (value is JToken t)
             {
                 if (t.Type == JTokenType.Integer || t.Type == JTokenType.Float)
                     LocalValue = Mathf.Clamp(t.Value<int>(), Min, Max);

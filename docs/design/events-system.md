@@ -417,7 +417,7 @@ in G, the source. Priority follows the same order without the source level.
 - Voice acting is an on/off setting ("read lines the game voices aloud"); "never" was the same as
   turning barks off.
 - Defaults are today's: everything on, in every state. The old "Default Realtime With Pause"
-  message preset survives as a dropdown; whether it becomes the real-time default is undecided.
+  message preset is gone (Phase 6 replaced it).
 
 Global on purpose, not per overlay:
 
@@ -571,7 +571,7 @@ Each phase ends with the system usable.
   turn order"). After that fight the user asked for names in turn-based mode: the detailed level now
   names everyone under what happened to them ("Zova, Ulbrig gain Stinking Cloud; Seelah saved; Zova,
   Ulbrig failed to save") in place of the counts, and is the turn-based default except for attacks.
-- Phase 6, per-event settings layer (done in Phase 1), presets (to do), and the history screen.
+- Phase 6, per-event settings layer (done in Phase 1), presets, and the history screen. DONE.
   History screen built 2026-12-15 (`src/Screens/EventHistoryScreen.cs`, Ctrl+H or the HUD's windows
   list). Newest first; filters for spoken, not spoken and each category present. An entry opens up to
   its steps (creature by creature when there are several), and those to the game's own breakdown of
@@ -580,6 +580,14 @@ Each phase ends with the system usable.
   modifiers behind it, which the game lists in blocks further down. Space describes the spell,
   condition or item. Unspoken events say why. Entries are text only (`src/Events/EventHistory.cs`, at
   most 1000) and let go of the game's objects when an area unloads.
+  Presets built 2026-12-15 (`src/Events/EventPresets.cs`): quiet, standard (the defaults) and
+  everything, on the Events tab, in each overlay's own copy, and in the basic settings. Nothing
+  stores which one is chosen: each is an events tree of its own, choosing one copies its values, and
+  the name shown comes from comparing the trees, so any change reads as Custom and undoing it reads
+  as the preset again. Voices and positional audio are not part of a preset. Quiet is the short
+  form without a short list of combat bookkeeping; loot, experience, checks, barks, rooms,
+  conditions ending and hits on neutrals (people to protect) are needed always and stay on (the user's call). `POST presets` to `/events` checks every
+  option against every preset. The old "Game message preset" dropdown is gone.
 - Phase 7, sounds per event and outcome.
 - Phase 8, watchers, starting with the pit.
 

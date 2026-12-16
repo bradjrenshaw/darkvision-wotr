@@ -19,7 +19,7 @@ namespace WrathAccess.Events
     /// <summary>The same skill check made by one or more creatures at the same moment (every party
     /// member who knows the lore rolls for each creature met), as one line. Spoken in sequence like a
     /// game message: the game prints what came of it (a lock picked, a trap disarmed) as its next line.</summary>
-    [EventSettings("Skill checks", "checks", Text = true, SilencedWhenCovered = true, LogGroup = "checks", HasDetail = true)]
+    [EventSettings("Skill checks", "checks", Text = true, SilencedWhenCovered = true, HasDetail = true)]
     internal sealed class SkillCheckEvent : ModEvent
     {
         internal sealed class Roll
